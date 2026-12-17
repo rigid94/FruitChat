@@ -17,7 +17,7 @@ Twitch on the GTA VI phone: a channel's live video with its chat under it, and a
 
 It reads chat without a Twitch account, so there is no sending, and no follows, hype trains or channel points: Twitch gives those only to a signed-in app. Emotes from BTTV, FFZ and 7TV stay words. Chinese, Japanese and Korean letters show as boxes.
 
-**Twitch documents none of this access.** Chat is read with an anonymous connection. The video and the Trending list are asked for the way Twitch's own web player does it, signed out (`twitch/stream.c`). Twitch's developer agreement limits apps to documented access, leaving out the ads likely goes against its terms too, and any of it could stop working at any time. Nothing of yours is signed in.
+**Twitch documents none of this access.** Chat is read with an anonymous connection. The video and the Trending list are asked for the way Twitch's own web player does it, signed out (`twitch/stream.c`). Twitch's developer agreement limits apps to documented access, and any of it could stop working at any time. Nothing of yours is signed in.
 
 ## Privacy
 
