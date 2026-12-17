@@ -6,7 +6,6 @@ Twitch on the GTA VI phone: a channel's live video with its chat under it, and a
 
 - Shows names in their own colors, emotes as still pictures, emoji, and small badges for the broadcaster, moderators, VIPs, subscribers and verified channels.
 - Plays the live video above the chat at 360p, with sound on the TV. Triangle switches it on and off, Left and Right set its volume.
-- Leaves out ads: pieces of the stream marked as ads are not downloaded. The video waits with a note while the chat goes on. Settings has a switch for it.
 - Trending lists the 20 streams with the most viewers; Cross opens one.
 - Keeps the last 300 messages. Up and Down scroll and pause, Cross goes back to live, Circle goes back to the channel list.
 - Stays connected with the phone put away. Toasts show only while the chat is not on screen.
