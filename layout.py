@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """FruitChat: a Twitch channel's chat on the phone, with alerts.
-Pages: 0 Channels, 1 Chat (the live page: twelve textures app.c repaints, the controller read directly), 2 Alerts (the
+Pages: 0 Channels, 1 Chat (the live page: twelve textures app.c repaints and one for the video, the controller read directly), 2 Alerts (the
 app's list, phone_list_row), 3 Settings. The texts and ints mean different things on different pages (app.c: show()):
   Channels TEXT 0 status, 1 2 4 5 6 7 the channels opened lately, 8 the open channel, 9 how many alerts;
            INT 0 how many of those channels, 1 a channel is open
-  Settings TEXT 0 status, 1 subs, 2 bits, 4 raids, 5 mentions, 6 the smallest bits, 7 your name, 8 the text's size"""
+  Chat     INT 2 the video has a picture
+  Settings TEXT 0 status, 1 subs, 2 bits, 4 raids, 5 mentions, 6 video, 7 your name, 8 the text's size, 9 ads"""
 import os, pathlib, sys
 # FruitBasket's layout tools: from the clone the Makefile names (FRUITBASKET), by default next to this folder
 sys.path.insert(0, os.path.join(os.environ.get('FRUITBASKET') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'FruitBasket'), 'sdk', 'layout'))
+from phonekit.portrait import portrait_hd
 from phonekit import App, look
 from phonekit.look import pt
-from phonekit.portrait import portrait_hd
 from phonekit.ui import *
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-app = App(name='FruitChat', slug='fruitchat', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=os.path.join(HERE, 'icon.png'), version='0.1', author='rigid94',
-          description='Read a Twitch chat on the phone, with alerts for subs, bits, raids and mentions', header=False, keep_circle=(1,), **look.app_args())
+app = App(name='FruitChat', slug='fruitchat', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=os.path.join(HERE, 'icon.png'), version='0.2', author='rigid94',
+          description='Watch Twitch and read its chat on the phone, with alerts for subs, bits, raids and mentions', header=False, keep_circle=(1,), **look.app_args())
 
 def title(text_):
     """The page's name on top (the app has no header: the Chat page is the whole screen)."""
@@ -55,7 +56,10 @@ def chat():
     blank.parent.mkdir(exist_ok=True, parents=True)
     if not blank.exists(): Image.new('RGB', (256, 256), '#10131a').save(blank)
     # The page takes the focus as a whole: Up, Down, Cross and Circle are read from the controller (app.c: pad())
-    page = panel('PAN_Chat', [portrait_hd(app, blank)], LP(864, 1536, ha='HALIGN_CENTER'), [focusable(), selectable(event('CHAT_PAGE'))])
+    drawn = portrait_hd(app, blank)                    # (first: its first texture is slot 0, the live page's)
+    # the video: the spare 256 texture (radio_mudclub, the only other one, is the page's)
+    video = image('IMG_Video', app.picture(str(blank.resolve()), 256, tex='audio_mix_haitian', slot='video'), LP(864, 487, ha='HALIGN_LEFT', m=(0, 110, 0, 0)), fill=True, binding=bind_alpha(INT(2), {1: 100}, default=0))
+    page = panel('PAN_Chat', [drawn, video], LP(864, 1536, ha='HALIGN_CENTER'), [focusable(), selectable(event('CHAT_PAGE'))])
     return stack('NAV_Chat', [page], LP(), padding=0, behaviors=[nav(None)])
 
 @app.page(2)
@@ -73,19 +77,21 @@ def settings():
         look.cell('ROW_Subs', 'Subs and Gifts', value_binding=bind_text(TEXT(1)), ev='CHAT_T_SUBS', adjust=True),
         look.cell('ROW_Raids', 'Raids', value_binding=bind_text(TEXT(4)), ev='CHAT_T_RAIDS', adjust=True),
         look.cell('ROW_Mentions', 'Mentions of You', value_binding=bind_text(TEXT(5)), ev='CHAT_T_MENTIONS', adjust=True),
-        look.cell('ROW_Bits', 'Bits', value_binding=bind_text(TEXT(2)), ev='CHAT_T_BITS', adjust=True),
-        look.cell('ROW_Least', 'Smallest Bits', value_binding=bind_text(TEXT(6)), ev='CHAT_LEAST', adjust=True, sep=False)])
+        look.cell('ROW_Bits', 'Bits', value_binding=bind_text(TEXT(2)), ev='CHAT_T_BITS', adjust=True, sep=False)])
+    video = look.group('Video', [
+        look.cell('ROW_Video', 'Live Video', value_binding=bind_text(TEXT(6)), ev='CHAT_VIDEO', adjust=True),
+        look.cell('ROW_Ads', 'Block Ads', value_binding=bind_text(TEXT(9)), ev='CHAT_ADS', adjust=True, sep=False)])
     you = look.group('You', [
         look.cell('ROW_Name', 'Your Twitch Name', value_binding=bind_text(TEXT(7)), ev='CHAT_NAME'),
         look.cell('ROW_Size', 'Text Size', value_binding=bind_text(TEXT(8)), ev='CHAT_SIZE', adjust=True, sep=False)])
-    return stack('STACK_Settings', [title('Settings'), status(), look.section('SEC_Toasts', 'Toasts in the game'), toasts, look.section('SEC_You', 'Chat'), you,
+    return stack('STACK_Settings', [title('Settings'), status(), look.section('SEC_Video', 'Video'), video, look.section('SEC_Toasts', 'Toasts in the game'), toasts, look.section('SEC_You', 'Chat'), you,
         note('TXT_NameNote', 'Your name is only used to spot mentions. It stays on this console.'),
-        note('TXT_About', 'FruitChat 0.1 reads public chats without a Twitch account, so it cannot send messages or see follows. It is not made by Twitch.')], LP(), padding=0)
+        note('TXT_About', 'FruitChat 0.2 reads public chats without a Twitch account, so it cannot send messages or see follows. It is not made by Twitch.')], LP(), padding=0)
 
 # Sample values for the PC preview (sdk/tools/render.py --state channels|settings, with --int PhoneNav._widgetHeaderText=<page>)
 PREVIEW_STATES = {
     'channels': {'texts': {TEXT(0): 'Connected to pixel_harbor.', TEXT(1): 'pixel_harbor', TEXT(2): 'lumen_fox', TEXT(4): 'saltmarsh', TEXT(8): 'pixel_harbor', TEXT(9): '4'}, 'ints': {INT(0): 3, INT(1): 1}},
-    'settings': {'texts': {TEXT(0): 'A toast shows while the chat is not on screen.', TEXT(1): 'On', TEXT(2): 'On', TEXT(4): 'On', TEXT(5): 'On', TEXT(6): '100', TEXT(7): 'NightOwl', TEXT(8): 'Medium'}},
+    'settings': {'texts': {TEXT(0): 'A toast shows while the chat is not on screen.', TEXT(1): 'On', TEXT(2): '100 or More', TEXT(4): 'On', TEXT(5): 'On', TEXT(6): 'On', TEXT(9): 'On', TEXT(7): 'NightOwl', TEXT(8): 'Medium'}},
 }
 
 if __name__ == '__main__': app.main()

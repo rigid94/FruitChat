@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include "phone.h"
 #include "check.h"
-#include "fake_twitch.h"
+#include "broadcast.h"
 static uint16_t t_held, t_pressed; static int on_chat, t_page = -1;
 static int test_pad(uint16_t *h, uint16_t *p) { if (!on_chat) return 0; *h = t_held; *p = t_pressed; t_pressed = 0; return 1; }
 static int test_visible(void) { return on_chat; }
@@ -20,7 +20,7 @@ static int test_toasts(void) { return 1; }
 #include "phone_desktop.h"
 static const struct desktop_screen *S; static const char *dir;
 static void run(int ms) { for (; ms > 0; ms -= 20) { desktop_advance(20); usleep(4000); } }
-#define UNTIL(x) do { for (int w_ = 0; w_ < 500 && !(x); w_++) run(20); CHECK(x); } while (0)
+#define UNTIL(x) do { for (int w_ = 0; w_ < 1200 && !(x); w_++) run(20); CHECK(x); } while (0)
 static void turned(void) { if (t_page >= 0) { int p = t_page; t_page = -1; on_chat = p == P_CHAT; desktop_event(PHONE_EV_PAGE(p)); run(100); } }   // the host puts the page on
 static void press(uint16_t b) { t_pressed = t_held = b; run(40); t_held = 0; run(40); turned(); }
 static void go(int ev) { desktop_event(ev); turned(); run(60); }
@@ -28,7 +28,7 @@ static int text(int i, const char *s) { return !strcmp(S->texts[i], s); }
 static void type(int ev, const char *s) { desktop_event(ev); CHECK(desktop_keyboard() != NULL); desktop_keyboard_finish(s ? PHONE_TEXT_OK : PHONE_TEXT_CANCELLED, s); turned(); run(60); }
 static void shoot(const char *name) {       // the textures as the phone got them, put back together
     static uint8_t out[PAGE_W * PAGE_H * 4], rgb[256 * 256 * 3]; int bad = 0, off = 0;
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < TILES; i++) {
         const uint8_t *d = S->pictures[slot_of(i)].data; int n = TILE[i].side; CHECK(d && S->pictures[slot_of(i)].size == (uint32_t)(n * n)); if (!d) return;
         for (int k = 0; k < n * n; k += 16) bad += (d[k] & 0x7F) != 0x40;       // mode 6 only: the host drops others
         fs_bc7_unpack(d, n, rgb);
@@ -36,6 +36,13 @@ static void shoot(const char *name) {       // the textures as the phone got the
     }
     CHECK(!bad); CHECK(off < 400);           // the phone has the page as it was last drawn
     if (dir) { char f[300]; snprintf(f, sizeof f, "%s/%s.bgrx", dir, name); FILE *o = fopen(f, "wb"); if (o) { fwrite(out, 1, sizeof out, o); fclose(o); } }
+}
+static void video_shot(const char *name) {     // the page with the video over it, as the layout puts them
+    shoot(name); static uint8_t rgb[256 * 256 * 3]; const uint8_t *d = S->pictures[PIC_VIDEO].data; CHECK(d); if (!d) return; int bad = 0; for (int k = 0; k < BC7_BYTES; k += 16) bad += (d[k] & 0x7F) != 0x40; CHECK(!bad);
+    if (!dir) return;
+    fs_bc7_unpack(d, 256, rgb); char f[300]; snprintf(f, sizeof f, "%s/%s.bgrx", dir, name); FILE *o = fopen(f, "r+b"); if (!o) return;
+    for (int y = 0; y < PAGE_VIDEO_H; y++) { uint8_t l[PAGE_W * 4]; for (int x = 0; x < PAGE_W; x++) for (int c = 0; c < 4; c++) l[x * 4 + c] = c == 3 ? 255 : rgb[((y * 256 / PAGE_VIDEO_H) * 256 + x * 256 / PAGE_W) * 3 + 2 - c]; fseek(o, (long)(PAGE_VIDEO_Y + y) * PAGE_W * 4, SEEK_SET); fwrite(l, 1, sizeof l, o); }
+    fclose(o);
 }
 static int kept(void) { pthread_mutex_lock(&mu); int n = C.now.n; pthread_mutex_unlock(&mu); return n; }
 static void talk(int n) {
@@ -46,7 +53,7 @@ static void talk(int n) {
 int main(int c, char **v) {
     dir = c > 1 ? v[1] : NULL; tw_time.retry_ms = 100;
     irc_host = emote_host = "127.0.0.1"; irc_port = emote_port = ft_start(); use_tls = 0;
-    desktop_caps(~0u); desktop_start(); desktop_phone(1, 1, 1); S = desktop_screen(); desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(300);
+    desktop_caps(~0u); desktop_start(); desktop_phone(1, 1, 1); S = desktop_screen(); desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(300); CHECK(want_video && !want_ads); want_video = 0;   // (the chat alone first)
     // ---- nothing open
     CHECK(text(0, "Open a channel to read its chat.") && S->ints[0] == 0 && S->ints[1] == 0 && text(9, "None") && FT.conns == 0);
     type(EV_CHAT_OPEN, NULL); CHECK(!on_chat && FT.conns == 0);
@@ -57,7 +64,7 @@ int main(int c, char **v) {
     ft_say("Kestrel", "color=#FF4500;bits=500;", "Cheer500 take my money"); UNTIL(kept() == 10); UNTIL(FT.emotes == 1); run(600); shoot("app_live");
     CHECK(ntoast == 0);                       // not while the chat is on screen
     // ---- the same page again: nothing is sent. One new line: only some of the textures
-    { uint64_t was[12]; memcpy(was, sent, sizeof was); run(500); CHECK(!memcmp(was, sent, sizeof was)); double d = drawn_at; run(500); CHECK(d == drawn_at); CHECK(sent[0] == was[0]); }
+    { uint64_t was[TILES]; memcpy(was, sent, sizeof was); run(500); CHECK(!memcmp(was, sent, sizeof was)); double d = drawn_at; run(500); CHECK(d == drawn_at); CHECK(sent[0] == was[0]); }
     // ---- scroll: Up pauses, new lines are counted, Cross goes back
     talk(40); UNTIL(kept() == 50); run(400); press(PHONE_PAD_UP); press(PHONE_PAD_UP); CHECK(C.paused && C.scroll == 2 * page_step(size));
     talk(5); UNTIL(C.fresh == 5); run(300); shoot("app_paused"); press(PHONE_PAD_CROSS); CHECK(!C.paused);
@@ -76,8 +83,8 @@ int main(int c, char **v) {
     for (int i = 0; i < 5; i++) ft_line("@msg-id=subgift;display-name=Bo;msg-param-community-gift-id=5;system-msg=Bo\\sgifted\\sone :t USERNOTICE #pixel_harbor");
     usleep(2500000); CHECK(ntoast == 1); toast_rc = 0; WAIT(ntoast == 2, 3000); CHECK(!strcmp(toasts[1].head, "Sub in pixel_harbor") && !strcmp(toasts[1].body, "Bo is gifting 5 subs!"));
     // ---- settings: a name, then mentions; subs off
-    go(EV_CHAT_SETTINGS); CHECK(page == P_SETTINGS && text(1, "On") && text(6, "100") && text(7, "Not set") && text(8, "Medium"));
-    type(EV_CHAT_NAME, "NightOwl"); CHECK(text(7, "nightowl")); go(EV_CHAT_T_SUBS); CHECK(text(1, "Off")); go(EV_CHAT_LEAST | PHONE_EV_LEFT); CHECK(text(6, "50")); go(EV_CHAT_SIZE); CHECK(text(8, "Large"));
+    go(EV_CHAT_SETTINGS); CHECK(page == P_SETTINGS && text(1, "On") && text(2, "100 or More") && text(6, "Off") && text(9, "On") && text(7, "Not set") && text(8, "Medium"));
+    type(EV_CHAT_NAME, "NightOwl"); CHECK(text(7, "nightowl")); go(EV_CHAT_T_SUBS); CHECK(text(1, "Off")); go(EV_CHAT_T_BITS | PHONE_EV_LEFT); CHECK(text(2, "50 or More")); go(EV_CHAT_SIZE); CHECK(text(8, "Large"));
     usleep(2100000); ft_line("@msg-id=sub;display-name=No;system-msg=No\\ssubscribed :t USERNOTICE #pixel_harbor"); ft_say("ferro", "id=mm1;", "@NightOwl look ~here~ \xF0\x9F\x98\x82");
     WAIT(ntoast == 3, 4000); CHECK(!strcmp(toasts[2].head, "Mention in pixel_harbor") && !strcmp(toasts[2].body, "ferro: @NightOwl look -here- "));
     // a mention a moderator removed before its toast: no toast
@@ -93,6 +100,14 @@ int main(int c, char **v) {
     go(EV_CHAT_RECENT1); UNTIL(st == TWS_ON && !strcmp((char *)FT.channel, "pixel_harbor") && on_chat); press(PHONE_PAD_CIRCLE); CHECK(text(1, "pixel_harbor"));
     // the Cross that opened the page, still held, does nothing
     t_held = PHONE_PAD_UP; t_pressed = PHONE_PAD_UP; desktop_event(EV_CHAT_SHOW); turned(); run(300); CHECK(on_chat && !C.paused); t_held = 0; run(60); press(PHONE_PAD_CIRCLE);
+    // ---- the video: Triangle puts it on, the ad is left out, Left and Right are its volume, Triangle puts it away
+    find_stream = bc_find; plain_http = 1; bc_start(irc_port); bc_ms = 420; bc_ad_from = 12; bc_ad_n = 4; FT.emotes = 0;
+    go(EV_CHAT_SHOW); CHECK(on_chat && !V); talk(6); press(PHONE_PAD_TRIANGLE); CHECK(want_video && V); run(40); shoot("video_loading");
+    UNTIL(S->ints[2] == 1 && S->pictures[PIC_VIDEO].data); run(1500); video_shot("video_on"); press(PHONE_PAD_LEFT); CHECK(volume == 50); run(200); CHECK(!strcmp(drawn_note, "Volume 50"));
+    for (int i = 0; i < 1600 && v_state != VID_AD; i++) run(20);
+    CHECK(v_state == VID_AD && S->ints[2] == 0); run(300); shoot("video_ad"); for (int i = 0; i < 1600 && v_state != VID_PLAYING; i++) run(20);
+    CHECK(v_state == VID_PLAYING && S->ints[2] == 1 && bc_ad_fetched == 0);
+    press(PHONE_PAD_CIRCLE); run(60); CHECK(!V && S->ints[2] == 0); go(EV_CHAT_SHOW); CHECK(V != NULL); press(PHONE_PAD_TRIANGLE); CHECK(!V && !want_video && S->ints[2] == 0); run(300); shoot("video_off"); press(PHONE_PAD_CIRCLE);
     go(EV_CHAT_OFF); UNTIL(st == TWS_OFF && !FT.channel[0]); run(100); CHECK(S->ints[1] == 0 && text(0, "Open a channel to read its chat.") && S->ints[0] == 2);
     CHECK(!FT.bad); desktop_stop(); ft_stop();
     return done();

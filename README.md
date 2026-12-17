@@ -1,10 +1,11 @@
 # FruitChat
 
-A Twitch channel's chat on the GTA VI phone, for a jailbroken PS5 with [FruitBasket](https://github.com/hadobedo/FruitBasket) 0.2.9 or later. Type a channel, read its chat, and get a toast in the game when somebody subscribes, cheers, raids or says your name. Version 0.1. It is not made by Twitch, and it shows no video.
+A Twitch channel's chat on the GTA VI phone, for a jailbroken PS5 with [FruitBasket](https://github.com/hadobedo/FruitBasket) 0.2.9 or later. Type a channel, read its chat, and get a toast in the game when somebody subscribes, cheers, raids or says your name. Version 0.2. It is not made by Twitch.
 
 ## What it does
 
 - Shows names in their own colors, emotes as still pictures, emoji, and small badges for the broadcaster, moderators, VIPs, subscribers and verified channels.
+- Has a place for the channel's live video above the chat, with sound on the TV. Triangle switches it on and off, Left and Right set its volume. Pieces of the stream marked as ads are never downloaded: the video waits with a note while the chat goes on. **Finding a channel's stream at Twitch is not written yet (`find_stream` in `app.c`), so this version plays no video.** The player and the ad filter are tested with a made-up broadcast only.
 - Keeps the last 300 messages. Up and Down scroll and pause, Cross goes back to live, Circle goes back to the channel list.
 - Stays connected with the phone put away. Toasts show only while the chat is not on screen.
 - Lists the last 20 alerts of the open channel.
@@ -35,4 +36,4 @@ Install with GTA VI closed.
 
 ## Licenses
 
-GPL-3.0 (LICENSE). [BearSSL](https://bearssl.org) and [stb_image](https://github.com/nothings/stb) are in `vendor/` under their own licenses. Letters are drawn at build time from DejaVu Sans and emoji from Noto Color Emoji (SIL Open Font License).
+GPL-3.0 (LICENSE). [BearSSL](https://bearssl.org) and [stb_image](https://github.com/nothings/stb) are in `vendor/` under their own licenses. The video uses [FFmpeg](https://ffmpeg.org) 7.1.1 (LGPL 2.1 or later), built once by `tools/ffmpeg-libs.sh ps5` (and `pc` for the tests); its player is from FruitTube. Letters are drawn at build time from DejaVu Sans and emoji from Noto Color Emoji (SIL Open Font License).

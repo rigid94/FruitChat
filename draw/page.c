@@ -115,7 +115,7 @@ static void paint(canvas *c, int x, int y, int size) {   // what layout() left, 
 int page_step(int size) { return 3 * (text_face(size * 2)->up + text_face(size * 2)->down + 1); }
 
 void page_draw(chat *c, const page_info *p, uint8_t *bgrx) {
-    int size = p->size < 0 ? 0 : p->size >= PAGE_SIZES ? PAGE_SIZES - 1 : p->size, area = PAGE_H - TOP - FOOT, gap = 5;
+    int size = p->size < 0 ? 0 : p->size >= PAGE_SIZES ? PAGE_SIZES - 1 : p->size, top = p->video ? PAGE_VIDEO_Y + PAGE_VIDEO_H : TOP, area = PAGE_H - top - FOOT, gap = 5;
     canvas cv = {bgrx, PAGE_W, PAGE_H, 0, 0, PAGE_W, PAGE_H};
     box(&cv, 0, 0, PAGE_W, PAGE_H, C_BG);
     const chat_ring *r = chat_view(c); const chat_msg *m;
@@ -125,9 +125,9 @@ void page_draw(chat *c, const page_info *p, uint8_t *bgrx) {
         int all = gap; for (int i = 0; (m = chat_at(r, i)) && all < c->scroll + area; i++) if (!m->gone) all += layout(m, size, PAGE_W - 2 * PAD - 6) + gap + (m->e.ev == TW_LINE && !m->e.bits && !m->mention ? 0 : 8);
         if (c->scroll > all - area) c->scroll = all > area ? all - area : 0;
     }
-    cv.y0 = TOP; cv.y1 = PAGE_H - FOOT;
+    cv.y0 = top; cv.y1 = PAGE_H - FOOT;
     int y = PAGE_H - FOOT - gap + c->scroll, any = 0;
-    for (int i = 0; y > TOP && (m = chat_at(r, i)); i++) {
+    for (int i = 0; y > top && (m = chat_at(r, i)); i++) {
         if (m->gone) continue;
         any = 1;
         int block = m->e.ev != TW_LINE || m->e.bits || m->mention, in = block ? 4 : 0, h = layout(m, size, PAGE_W - 2 * PAD - 6);
@@ -145,9 +145,13 @@ void page_draw(chat *c, const page_info *p, uint8_t *bgrx) {
     em_unlock();
     if (!any && p->empty) {
         int w = text_width(2, p->empty), x = w < PAGE_W - 2 * PAD ? (PAGE_W - w) / 2 : PAD;
-        text_draw(&cv, 2, x, TOP + area / 2, p->empty, C_DIM, PAGE_W - 2 * PAD);
+        text_draw(&cv, 2, x, top + area / 2, p->empty, C_DIM, PAGE_W - 2 * PAD);
     }
     cv.y0 = 0; cv.y1 = PAGE_H;
+    if (p->video) {
+        box(&cv, 0, PAGE_VIDEO_Y, PAGE_W, PAGE_VIDEO_H, 0x000000);
+        if (p->said && p->said[0]) { int tw = text_width(2, p->said); text_draw(&cv, 2, tw < PAGE_W - 24 ? (PAGE_W - tw) / 2 : 12, PAGE_VIDEO_Y + PAGE_VIDEO_H / 2 + 5, p->said, C_DIM, PAGE_W - 24); }
+    }
     // the top: the channel, how the connection is
     box(&cv, 0, 0, PAGE_W, TOP, C_BAR); box(&cv, 0, TOP - 1, PAGE_W, 1, C_LINE);
     int w = text_width(0, p->state);
@@ -162,7 +166,8 @@ void page_draw(chat *c, const page_info *p, uint8_t *bgrx) {
         text_draw(&cv, 1, 12, fy + 20, s, C_TEXT, 0);
         snprintf(s, sizeof s, "Cross: back to live"); text_draw(&cv, 0, PAGE_W - 12 - text_width(0, s), fy + 20, s, C_DIM, 0);
     } else {
-        text_draw(&cv, 0, 12, fy + 20, "Up: scroll back", C_DIM, 0);
-        if (p->rate >= 1) { snprintf(s, sizeof s, "%d a second", p->rate); text_draw(&cv, 0, PAGE_W - 12 - text_width(0, s), fy + 20, s, C_DIM, 0); }
+        text_draw(&cv, 0, 12, fy + 20, "Up: scroll back   Triangle: video", C_DIM, 0);
+        if (p->note && p->note[0]) text_draw(&cv, 0, PAGE_W - 12 - text_width(0, p->note), fy + 20, p->note, C_TEXT, 0);
+        else if (p->rate >= 1) { snprintf(s, sizeof s, "%d a second", p->rate); text_draw(&cv, 0, PAGE_W - 12 - text_width(0, s), fy + 20, s, C_DIM, 0); }
     }
 }

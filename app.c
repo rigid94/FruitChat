@@ -1,7 +1,7 @@
 // app.c - FruitChat: a Twitch channel's chat on the GTA VI phone, read without an account.
 // The connection (twitch/conn_tw.c) has its own thread and puts what comes into C (chat.c) under mu; this file's main
 // loop (app_tick / app_event) shows it: the Chat page is a picture (draw/page.c) sent as twelve textures, of which only
-// the changed ones go out. Toasts go out from a thread of their own. No name and no message is ever logged or saved.
+// the changed ones go out. The video (video/) is a texture of its own over it. Toasts go out from a thread of their own. No name and no message is ever logged or saved.
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
@@ -15,17 +15,18 @@
 #include "emoji.h"
 #include "page.h"
 #include "text.h"
+#include "vid.h"
 
 enum { P_CHANNELS, P_CHAT, P_ALERTS, P_SETTINGS, PAGES };
-enum { SEEN = 6, LEASTS = 5 };
-static const int SEEN_TEXT[SEEN] = {1, 2, 4, 5, 6, 7}, LEAST[LEASTS] = {1, 50, 100, 500, 1000};
+enum { SEEN = 6, LEASTS = 6 };
+static const int SEEN_TEXT[SEEN] = {1, 2, 4, 5, 6, 7}, LEAST[LEASTS] = {0, 1, 50, 100, 500, 1000};   // (0: no toast for bits)
 static const char *irc_host = "irc.chat.twitch.tv", *emote_host = "static-cdn.jtvnw.net";   // (the tests have their own)
 static int irc_port = 6697, emote_port = 443, use_tls = 1;
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static chat C; static int st = TWS_OFF, joined;                // (mu) joined: it answered, for the list of channels
 static char channel[TW_CHANNEL], me[TW_CHANNEL];               // (mu) "": none
-static int watching, want[5] = {0, 1, 1, 1, 1}, least = 2;     // (mu) the chat is on screen; toasts by CH_*; LEAST's index
+static int watching, want[5] = {0, 1, 1, 1, 1}, least = 3;     // (mu) the chat is on screen; toasts by CH_*; LEAST's index
 static tw_conn *conn;
 static int page, size = 1, n_seen, input; static char seen[SEEN][TW_CHANNEL];
 static char said[160]; static double said_until;
@@ -88,7 +89,7 @@ static void on_event(void *x, const tw_event *e) {
     else if (e->ev == TW_CLEAR) { chat_clear_user(&C, e->user_id); toast_forget(CH_MENTION); }
     else {
         int kind = chat_add(&C, e, me, secs(), line, sizeof line);
-        if (kind && want[kind] && !watching && (kind != CH_BITS || e->bits >= LEAST[least])) toast_put(kind, line);
+        if (kind && want[kind] && !watching && (kind != CH_BITS || (least && e->bits >= LEAST[least]))) toast_put(kind, line);
     }
     pthread_mutex_unlock(&mu);
 }
@@ -98,11 +99,53 @@ static void on_state(void *x, int s, const char *ch, const char *why) {
     pthread_mutex_lock(&mu); if (!strcmp(ch, channel)) { st = s; if (s == TWS_ON) joined = 1; C.rev++; } pthread_mutex_unlock(&mu);
 }
 
+// ---- the video: open while the Chat page is on screen and the player wants it
+enum { RATE = 48000, LEAD = 960, TILES = 12 };
+static hls_find find_stream;                                   // where a channel's stream is. NULL: this build can't look it up
+static int plain_http, want_video = 1, want_ads;               // want_ads: let them play
+static vid *V; static char v_of[TW_CHANNEL]; static int v_shown, v_state, audio_h, volume = 60; static double pace_t, note_until; static long pace_n;
+static uint8_t v_frame[BC7_BYTES];
+static void video_off(void) {
+    if (V) { vid_close(V); V = NULL; phone_picture(PIC_VIDEO, NULL, BC7_BYTES); if (audio_h > 0) phone_audio_pause(audio_h, 1); }
+    v_shown = 0; v_of[0] = 0; pace_t = 0; phone_int(2, 0);
+}
+static void video_tick(double now, int on) {                   // sound at the rate it plays, which is the clock, and the picture that goes with it
+    char ch[TW_CHANNEL]; pthread_mutex_lock(&mu); memcpy(ch, channel, sizeof ch); pthread_mutex_unlock(&mu);
+    if (V && (!on || strcmp(ch, v_of))) video_off();
+    if (!on || !ch[0] || !find_stream) return;
+    if (!V) {
+        hls_opt o = {.find = find_stream, .plain = plain_http, .keep_ads = want_ads, .max_h = 360, .log = phone_log};
+        static double tried; if (now - tried < .5 && now >= tried) return;
+        tried = now; if (!(V = vid_open(ch, &o))) return;
+        memcpy(v_of, ch, sizeof v_of); v_state = VID_LOADING;
+        if (audio_h <= 0) audio_h = phone_audio_open(PHONE_AUDIO_TV | PHONE_AUDIO_APP_SHOWN);
+        if (audio_h > 0) phone_audio_pause(audio_h, 0);
+    }
+    static int16_t pcm[512 * 2];
+    if (!pace_t) { pace_t = now; pace_n = 0; }
+    long due = (long)((now - pace_t) * RATE) + LEAD - pace_n;
+    if (due > RATE / 5 || due < -RATE) { pace_t = now; pace_n = 0; due = LEAD; }   // a hitch: count from here
+    while (due >= 192) {
+        int got = vid_audio(V, pcm, due > 512 ? 512 : (int)due); if (!got) { pace_t = 0; break; }
+        int g = volume * volume * 256 / 10000; for (int i = 0; g < 256 && i < got * 2; i++) pcm[i] = (int16_t)(pcm[i] * g >> 8);
+        if (audio_h > 0) phone_audio_write(audio_h, pcm, (unsigned)got);
+        pace_n += got; due -= got;
+    }
+    if (vid_frame(V, v_frame)) { phone_picture(PIC_VIDEO, v_frame, BC7_BYTES); v_shown = 1; }
+    int s = vid_state(V);
+    if (s == VID_AD || s == VID_OFFLINE || s == VID_FAILED) v_shown = 0;        // (running dry for a moment keeps the last picture)
+    v_state = s; phone_int(2, v_shown);
+}
+static const char *video_text(void) {
+    if (!find_stream) return "Video is not available in this build";
+    return !V || v_state == VID_LOADING || v_state == VID_PLAYING ? "Loading the video" : v_state == VID_AD ? "Ad blocked, the stream is back soon" : v_state == VID_OFFLINE ? "The channel is offline" : "No video right now, trying again";
+}
+
 // ---- the Chat page's picture
-static const struct { int x, y, side; } TILE[12] = {{0, 0, 256}, {256, 0, 128}, {256, 128, 128}, {0, 256, 128}, {128, 256, 128}, {256, 256, 128}, {0, 384, 128}, {128, 384, 128}, {256, 384, 128}, {0, 512, 128}, {128, 512, 128}, {256, 512, 128}};
+static const struct { int x, y, side; } TILE[TILES] = {{0, 0, 256}, {256, 0, 128}, {256, 128, 128}, {0, 256, 128}, {128, 256, 128}, {256, 256, 128}, {0, 384, 128}, {128, 384, 128}, {256, 384, 128}, {0, 512, 128}, {128, 512, 128}, {256, 512, 128}};
 static int slot_of(int i) { return i ? PIC_HD0 + i - 1 : PIC_CANVAS; }
-static uint8_t shot[PAGE_W * PAGE_H * 4], packed[12][256 * 256]; static uint64_t sent[12];
-static int visible, armed; static unsigned drawn_rev, drawn_gen; static int drawn_rate, drawn_size; static double drawn_at;
+static uint8_t shot[PAGE_W * PAGE_H * 4], packed[TILES][256 * 256]; static uint64_t sent[TILES];
+static int visible, armed; static unsigned drawn_rev, drawn_gen; static int drawn_rate, drawn_size; static double drawn_at; static const char *drawn_said; static char drawn_note[24];
 static double cost_max; static int cost_n;
 static uint64_t hash_tile(int i) {
     uint64_t h = 1469598103934665603ull;
@@ -115,15 +158,17 @@ static void paint(double now, int soon) {                      // soon: the play
     pthread_mutex_lock(&mu);
     int rate = chat_rate(&C, secs());
     // up to five times a second; in a fast chat the new lines come in three lots a second
+    const char *vs = want_video ? video_text() : NULL; char note[24] = ""; if (now < note_until) snprintf(note, sizeof note, "Volume %d", volume);
+    if (vs != drawn_said || strcmp(note, drawn_note)) soon = 1;
     int due = now < drawn_at || now - drawn_at >= (soon ? .04 : rate >= 8 ? .33 : .2);
     if (!due || (!soon && C.rev == drawn_rev && gen == drawn_gen && rate == drawn_rate && size == drawn_size)) { pthread_mutex_unlock(&mu); return; }
     clock_gettime(CLOCK_MONOTONIC, &a);
-    page_info p = {.channel = channel[0] ? channel : "No channel", .state = state_text(st), .good = st == TWS_ON ? 1 : st == TWS_NOANSWER || st == TWS_LOST || st == TWS_OFF ? -1 : 0, .size = size, .rate = rate,
+    page_info p = {.channel = channel[0] ? channel : "No channel", .state = state_text(st), .good = st == TWS_ON ? 1 : st == TWS_NOANSWER || st == TWS_LOST || st == TWS_OFF ? -1 : 0, .size = size, .rate = rate, .video = want_video, .said = vs, .note = note,
         .empty = st == TWS_ON ? "No messages yet" : st == TWS_NOANSWER ? "No answer from that channel" : st == TWS_LOST ? "Connection lost, trying again" : st == TWS_OFF ? "Open a channel first" : "Connecting to Twitch"};
     page_draw(&C, &p, shot);
-    drawn_rev = C.rev; drawn_gen = gen; drawn_rate = rate; drawn_size = size; drawn_at = now;
+    drawn_rev = C.rev; drawn_gen = gen; drawn_rate = rate; drawn_size = size; drawn_at = now; drawn_said = vs; memcpy(drawn_note, note, sizeof note);
     pthread_mutex_unlock(&mu);
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < TILES; i++) {
         uint64_t h = hash_tile(i); if (h == sent[i]) continue;
         fs_bc7_pack(shot + ((size_t)TILE[i].y * PAGE_W + (size_t)TILE[i].x) * 4, PAGE_W * 4, TILE[i].side, packed[i]);
         if (!phone_picture(slot_of(i), packed[i], (uint32_t)(TILE[i].side * TILE[i].side))) sent[i] = h;
@@ -147,6 +192,11 @@ static void pad(double now) {
     else if ((go & PHONE_PAD_DOWN) && C.paused) { C.scroll -= page_step(size); if (C.scroll <= 0) { chat_live(&C); rep = 0; } unpainted = 1; }
     if ((pressed & PHONE_PAD_CROSS) && C.paused) { chat_live(&C); unpainted = 1; }
     pthread_mutex_unlock(&mu);
+    if (pressed & PHONE_PAD_TRIANGLE) { want_video = !want_video; phone_pref_set_int("video", want_video); unpainted = 1; }
+    if (want_video && (pressed & (PHONE_PAD_LEFT | PHONE_PAD_RIGHT))) {
+        volume += pressed & PHONE_PAD_RIGHT ? 10 : -10; volume = volume < 0 ? 0 : volume > 100 ? 100 : volume;
+        phone_pref_set_int("volume", volume); note_until = now + 2; unpainted = 1;
+    }
     if (pressed & PHONE_PAD_CIRCLE) phone_page(P_CHANNELS);
 }
 
@@ -191,8 +241,9 @@ static void show(double now) {
         phone_int(0, n_seen); phone_int(1, ch[0] != 0);
     } else if (page == P_SETTINGS) {
         phone_text(0, now < said_until ? said : !phone_toasts_supported() ? "This FruitBasket does not show toasts right now." : "A toast shows while the chat is not on screen.");
-        phone_text(1, want[CH_SUB] ? "On" : "Off"); phone_text(2, want[CH_BITS] ? "On" : "Off"); phone_text(4, want[CH_RAID] ? "On" : "Off"); phone_text(5, want[CH_MENTION] ? "On" : "Off");
-        snprintf(b, sizeof b, "%d", LEAST[least]); phone_text(6, b); phone_text(7, me[0] ? me : "Not set"); phone_text(8, SZ[size]);
+        phone_text(1, want[CH_SUB] ? "On" : "Off"); phone_text(4, want[CH_RAID] ? "On" : "Off"); phone_text(5, want[CH_MENTION] ? "On" : "Off");
+        if (least) snprintf(b, sizeof b, "%d or More", LEAST[least]); else snprintf(b, sizeof b, "Off");
+        phone_text(2, b); phone_text(6, want_video ? "On" : "Off"); phone_text(9, want_ads ? "Off" : "On"); phone_text(7, me[0] ? me : "Not set"); phone_text(8, SZ[size]);
     } else if (page == P_ALERTS) {
         for (int i = 0; i < na; i++) { char w[40], l[160], t[200]; ago(w, sizeof w, secs() - al[i].at); plain(l, sizeof l, al[i].text); snprintf(t, sizeof t, "%s, %s", KIND[al[i].kind], w); phone_list_row(0, i, 0, l, t); }
         phone_list_count(0, na);
@@ -203,8 +254,8 @@ static int pref(const char *k, int or, int max) { int v = phone_pref_int(k, or);
 static void turn(int *v, const char *key, int n, int left) { pthread_mutex_lock(&mu); *v = (*v + (left ? n - 1 : 1)) % n; pthread_mutex_unlock(&mu); phone_pref_set_int(key, *v); }
 void app_init(void) {
     signal(SIGPIPE, SIG_IGN);
-    want[CH_SUB] = pref("subs", 1, 1); want[CH_BITS] = pref("bits", 1, 1); want[CH_RAID] = pref("raids", 1, 1); want[CH_MENTION] = pref("mentions", 1, 1);
-    least = pref("least", 2, LEASTS - 1); size = pref("size", 1, PAGE_SIZES - 1);
+    want[CH_SUB] = pref("subs", 1, 1); want[CH_RAID] = pref("raids", 1, 1); want[CH_MENTION] = pref("mentions", 1, 1);
+    least = pref("bits_from", 3, LEASTS - 1); want_video = pref("video", 1, 1); want_ads = pref("ads", 0, 1); volume = pref("volume", 60, 100); size = pref("size", 1, PAGE_SIZES - 1);
     char b[SEEN * TW_CHANNEL + 8], c[TW_CHANNEL]; phone_pref_text("name", b, sizeof b, ""); if (!tw_channel_name(b, c)) memcpy(me, c, sizeof me);
     phone_pref_text("channels", b, sizeof b, "");
     for (char *save, *s = strtok_r(b, " ", &save); s && n_seen < SEEN; s = strtok_r(NULL, " ", &save)) if (!tw_channel_name(s, c)) memcpy(seen[n_seen++], c, sizeof c);
@@ -215,17 +266,18 @@ void app_init(void) {
     if (n_seen && phone_pref_int("on", 0)) { snprintf(c, sizeof c, "%s", seen[0]); open_channel(c); }
     show(phone_now());
 }
-void app_stop(void) { leaving = 1; tw_stop(conn); conn = NULL; em_stop(); }
+void app_stop(void) { leaving = 1; video_off(); tw_stop(conn); conn = NULL; em_stop(); }
 
 void app_tick(double now) {
     static double t_show; int v = phone_live_picture_visible();
     if (v != visible) {
         if (v) { memset(sent, 0, sizeof sent); armed = 0; rep = 0; unpainted = 1; drawn_at = 0; }
-        else for (int i = 0; i < 12; i++) phone_picture(slot_of(i), NULL, (uint32_t)(TILE[i].side * TILE[i].side));
+        else for (int i = 0; i < TILES; i++) phone_picture(slot_of(i), NULL, (uint32_t)(TILE[i].side * TILE[i].side));
+        if (!v) video_off();
         visible = v; pthread_mutex_lock(&mu); watching = v; if (!v) chat_live(&C); pthread_mutex_unlock(&mu);
     }
     if (v) {
-        pad(now);
+        pad(now); video_tick(now, want_video);
         double before = drawn_at; paint(now, unpainted); if (drawn_at != before) unpainted = 0;
     }
     if (now - t_show >= .1 || now < t_show) { t_show = now; show(now); }
@@ -250,10 +302,11 @@ void app_event(int ev) {
     else if (ev == EV_CHAT_ALERTS) phone_page(P_ALERTS);
     else if (ev == EV_CHAT_SETTINGS) phone_page(P_SETTINGS);
     else if (ev == EV_CHAT_T_SUBS) turn(&want[CH_SUB], "subs", 2, left);
-    else if (ev == EV_CHAT_T_BITS) turn(&want[CH_BITS], "bits", 2, left);
+    else if (ev == EV_CHAT_T_BITS) turn(&least, "bits_from", LEASTS, left);
     else if (ev == EV_CHAT_T_RAIDS) turn(&want[CH_RAID], "raids", 2, left);
     else if (ev == EV_CHAT_T_MENTIONS) turn(&want[CH_MENTION], "mentions", 2, left);
-    else if (ev == EV_CHAT_LEAST) turn(&least, "least", LEASTS, left);
+    else if (ev == EV_CHAT_VIDEO) turn(&want_video, "video", 2, left);
+    else if (ev == EV_CHAT_ADS) turn(&want_ads, "ads", 2, left);
     else if (ev == EV_CHAT_SIZE) turn(&size, "size", PAGE_SIZES, left);
     // (EV_CHAT_PAGE, Cross on the chat, comes through the controller: pad())
     show(phone_now());

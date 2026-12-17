@@ -13,3 +13,4 @@ void ft_line(const char *fmt, ...);            // with the line's end
 void ft_say(const char *user, const char *tags, const char *text);   // a message in the channel. tags: "" or "a=b;"
 void ft_drop(void);                            // closes the connection
 void ft_stop(void);
+extern char *(*ft_http)(const char *path, int *len);   // set it: what else is served (malloc's memory, NULL: not that one)

@@ -9,7 +9,7 @@
 #include <unistd.h>
 #include "fake_emote.h"
 #include "fake_twitch.h"
-volatile fake_twitch FT;
+volatile fake_twitch FT; char *(*ft_http)(const char *path, int *len);
 static int lfd = -1, chat = -1; static pthread_t th; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 
 static uint32_t crc(const uint8_t *p, size_t n) { uint32_t c = ~0u; while (n--) { c ^= *p++; for (int i = 0; i < 8; i++) c = c >> 1 ^ (c & 1 ? 0xEDB88320u : 0); } return ~c; }
@@ -38,6 +38,10 @@ static void *client(void *arg) {
         if (http) {
             if (sscanf(l, "GET %1000s", path) == 1) continue;
             if (l[0]) continue;
+            if (ft_http) {
+                int len = 0; char *b = ft_http(path, &len), hh[120];
+                if (b) { out(fd, hh, (size_t)snprintf(hh, sizeof hh, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n", len)); out(fd, b, (size_t)len); free(b); continue; }
+            }
             char id[80] = ""; static uint8_t px[84 * 28 * 4], o[50000]; int w, h; char hd[200]; pthread_mutex_lock(&mu); FT.emotes++;
             if (sscanf(path, "/emoticons/v2/%79[^/]/static/dark/1.0", id) == 1 && fake_emote(id, px, &w, &h)) {
                 size_t n = png(px, w, h, o); out(fd, hd, (size_t)snprintf(hd, sizeof hd, "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: %zu\r\n\r\n", n)); out(fd, o, n);
