@@ -13,9 +13,10 @@ from phonekit.portrait import portrait_hd
 from phonekit import App, look
 from phonekit.look import pt
 from phonekit.ui import *
+from phonekit.game import drop, named, set_bool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-app = App(name='FruitChat', slug='fruitchat', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=os.path.join(HERE, 'icon.png'), version='0.4', author='rigid94',
+app = App(name='FruitChat', slug='fruitchat', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=os.path.join(HERE, 'icon.png'), version='0.5', author='rigid94',
           description='Watch Twitch and read its chat on the phone, with alerts for subs, bits, raids and mentions', header=False, keep_circle=(1,), **look.app_args())
 
 def title(text_):
@@ -26,6 +27,12 @@ def status():
     return label('TXT_Status', ' ', 'WIDGET_SUBHEADER_TEXT', LP(m=(pt(15), pt(14), pt(15), pt(4))), color=look.GRAY, size=pt(15), binding=bind_text(TEXT(0)), wrap=True)
 def note(name, text_):
     return label(name, text_, 'WIDGET_SUBHEADER_TEXT', LP(m=(pt(15), pt(10), pt(15), 0)), color=look.GRAY, size=pt(13), wrap=True)
+
+def first_row_stays(rows):
+    """A list whose first row always shows (app.c: list_show() never has none). On entering a page the selector goes to
+    its first button that cannot be hidden; list_view's rows all can, so on a page that is only a list it went nowhere."""
+    r = named([rows], 'LIST_Rows_R0'); drop(r, 'BindingSet'); set_bool(r, 'Visible', True)
+    return rows
 
 RECENT = (1, 2, 4, 5, 6, 7)   # (text 3 is the home screen card's)
 def recent(i):
@@ -68,9 +75,8 @@ def alerts():
     def row(r):
         return [label('TXT_Alert', ' ', 'WIDGET_SUBHEADER_TEXT', LP(m=(28, 16, 28, 0)), color=look.INK, size=36, binding=bind_text(r.title), wrap=True),
                 label('TXT_Ago', ' ', 'WIDGET_SUBHEADER_TEXT', LP(va='VALIGN_BOTTOM', m=(28, 0, 28, 14)), color=look.GRAY, size=28, binding=bind_text(r.subtitle), ellipsis=True)]
-    rows = list_view('LIST_Rows', rows=20, focus_events=False, row_h=160, bg=look.CELL, focus_bg=look.HILITE, sub_color=look.GRAY, row=row,
-                     empty='No alerts yet. Subs, bits, raids and mentions show up here.')
-    return stack('STACK_Alerts', [title('Alerts'), note('TXT_AlertsNote', 'The last 20 from the open channel.'), rows], LP(), padding=0)
+    rows = list_view('LIST_Rows', rows=20, focus_events=False, row_h=160, bg=look.CELL, focus_bg=look.HILITE, sub_color=look.GRAY, row=row)
+    return stack('STACK_Alerts', [title('Alerts'), note('TXT_AlertsNote', 'The last 20 from the open channel.'), first_row_stays(rows)], LP(), padding=0)
 
 @app.page(3)
 def settings():
@@ -87,7 +93,7 @@ def settings():
         look.cell('ROW_Size', 'Text Size', value_binding=bind_text(TEXT(8)), ev='CHAT_SIZE', adjust=True, sep=False)])
     return stack('STACK_Settings', [title('Settings'), status(), look.section('SEC_Video', 'Video'), video, look.section('SEC_Toasts', 'Toasts in the game'), toasts, look.section('SEC_You', 'Chat'), you,
         note('TXT_NameNote', 'Your name is only used to spot mentions. It stays on this console.'),
-        note('TXT_About', 'FruitChat 0.4 reads public chats without a Twitch account, so it cannot send messages or see follows. It is not made by Twitch.')], LP(), padding=0)
+        note('TXT_About', 'FruitChat 0.5 reads public chats without a Twitch account, so it cannot send messages or see follows. It is not made by Twitch.')], LP(), padding=0)
 
 @app.page(4)
 def trending():
@@ -95,7 +101,7 @@ def trending():
         return [label('TXT_Name', ' ', 'WIDGET_SUBHEADER_TEXT', LP(m=(28, 16, 28, 0)), color=look.INK, size=38, binding=bind_text(r.title), ellipsis=True),
                 label('TXT_What', ' ', 'WIDGET_SUBHEADER_TEXT', LP(va='VALIGN_BOTTOM', m=(28, 0, 28, 14)), color=look.GRAY, size=28, binding=bind_text(r.subtitle), ellipsis=True)]
     rows = list_view('LIST_Rows', rows=20, focus_events=False, row_h=118, bg=look.CELL, focus_bg=look.HILITE, sub_color=look.GRAY, row=row)   # (one list per app: page 2's rows)
-    return stack('STACK_Trending', [title('Trending'), status(), rows], LP(), padding=0)
+    return stack('STACK_Trending', [title('Trending'), status(), first_row_stays(rows)], LP(), padding=0)
 
 # Sample values for the PC preview (sdk/tools/render.py --state channels|settings, with --int PhoneNav._widgetHeaderText=<page>)
 PREVIEW_STATES = {

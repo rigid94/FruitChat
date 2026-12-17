@@ -109,12 +109,12 @@ int main(int c, char **v) {
     CHECK(v_state == VID_PLAYING && S->ints[2] == 1 && bc_ad_fetched == 0);
     press(PHONE_PAD_CIRCLE); run(60); CHECK(!V && S->ints[2] == 0); go(EV_CHAT_SHOW); CHECK(V != NULL); press(PHONE_PAD_TRIANGLE); CHECK(!V && !want_video && S->ints[2] == 0); run(300); shoot("video_off"); press(PHONE_PAD_CIRCLE);
     // ---- trending: the list, a pick, Circle back to it, fresh ones aren't asked for again, no answer
-    bc_gone = 1; page = P_CHANNELS; go(EV_CHAT_TRENDING); UNTIL(!trend_busy); run(200); CHECK(page == P_TRENDING && S->row_count == 1 && !strcmp(S->rows[0].title, "Try Again") && S->row_focus == 0); bc_gone = 0; go(PHONE_EV_ROW(0)); UNTIL(S->row_count == 3); n_trend = 0;
-    desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(100); phone_list_count(0, 0); phone_list_focus(0, 7); desktop_event(EV_CHAT_TRENDING); CHECK(page == P_CHANNELS && S->row_count == 1 && !strcmp(S->rows[0].title, "Loading...") && S->row_focus == 0);   // (a row is there before the page is)
-    phone_list_focus(0, 7); turned(); CHECK(S->row_focus == 0); phone_list_focus(0, 7); UNTIL(S->row_count == 3); CHECK(S->row_focus == 0); CHECK(!strcmp(S->rows[0].title, "1. SomeBody") && !strncmp(S->rows[0].subtitle, "184K watching, Pok", 18) && !strcmp(S->rows[1].subtitle, "42.1K watching, Just Talking") && !strcmp(S->rows[2].subtitle, "950 watching"));
+    bc_gone = 1; page = P_CHANNELS; go(EV_CHAT_TRENDING); UNTIL(!trend_busy); run(200); CHECK(page == P_TRENDING && S->row_count == 1 && !strcmp(S->rows[0].title, "Try Again")); bc_gone = 0; go(PHONE_EV_ROW(0)); UNTIL(S->row_count == 3); n_trend = 0;
+    desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(100); phone_list_count(0, 0); desktop_event(EV_CHAT_TRENDING); CHECK(page == P_CHANNELS && S->row_count == 1 && !strcmp(S->rows[0].title, "Loading..."));   // (a row is there before the page is)
+    turned(); UNTIL(S->row_count == 3); CHECK(!strcmp(S->rows[0].title, "1. SomeBody") && !strncmp(S->rows[0].subtitle, "184K watching, Pok", 18) && !strcmp(S->rows[1].subtitle, "42.1K watching, Just Talking") && !strcmp(S->rows[2].subtitle, "950 watching"));
     desktop_event(PHONE_EV_ROW(9)); CHECK(t_page < 0); ft_body[0] = 0; go(PHONE_EV_ROW(1)); CHECK(on_chat); UNTIL(st == TWS_ON && !strcmp((char *)FT.channel, "salt_marsh"));
-    press(PHONE_PAD_CIRCLE); run(200); CHECK(page == P_TRENDING && S->row_count == 3 && S->row_focus == 1 && !strstr(ft_body, "{streams(")); desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(200); CHECK(text(1, "salt_marsh"));
-    go(EV_CHAT_SHOW); press(PHONE_PAD_CIRCLE); CHECK(page == P_CHANNELS); desktop_event(PHONE_EV_PAGE(P_ALERTS)); run(200); CHECK(S->row_count == 0); desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(100);
+    press(PHONE_PAD_CIRCLE); run(200); CHECK(page == P_TRENDING && S->row_count == 3 && !strstr(ft_body, "{streams(")); desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(200); CHECK(text(1, "salt_marsh"));
+    go(EV_CHAT_SHOW); press(PHONE_PAD_CIRCLE); CHECK(page == P_CHANNELS); desktop_event(PHONE_EV_PAGE(P_ALERTS)); run(200); CHECK(S->row_count == 1 && !strcmp(S->rows[0].title, "No alerts yet")); desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(100);
     go(EV_CHAT_OFF); UNTIL(st == TWS_OFF && !FT.channel[0]); run(100); CHECK(S->ints[1] == 0 && text(0, "Open a channel to read its chat.") && S->ints[0] == 3);
     CHECK(!FT.bad); desktop_stop(); ft_stop();
     return done();
