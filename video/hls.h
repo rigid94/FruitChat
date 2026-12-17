@@ -24,7 +24,7 @@ int  hls_run(hls *h, int after);
 int  hls_read(hls *h, int run, int which, uint8_t *buf, int len);
 
 // ---- the playlists (hls.c; tests)
-typedef struct { char url[2048]; int height, kbit; } hls_variant;
+typedef struct { char url[4096]; int height, kbit; } hls_variant;
 int  hls_pick(const char *master, int max_h, hls_variant *out);   // 0, or -1: nothing playable in it
 typedef struct { long seq; double at, dur; int ad, gap; const char *url; int url_n; } hls_piece;   // gap: a jump before it
 typedef struct { hls_piece p[64]; int n, ended, ads; double target; } hls_list;   // ads: it has ad marks. The last 64 pieces

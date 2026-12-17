@@ -15,6 +15,7 @@
 #include "emoji.h"
 #include "page.h"
 #include "text.h"
+#include "stream.h"
 #include "vid.h"
 
 enum { P_CHANNELS, P_CHAT, P_ALERTS, P_SETTINGS, PAGES };
@@ -101,7 +102,7 @@ static void on_state(void *x, int s, const char *ch, const char *why) {
 
 // ---- the video: open while the Chat page is on screen and the player wants it
 enum { RATE = 48000, LEAD = 960, TILES = 12 };
-static hls_find find_stream;                                   // where a channel's stream is. NULL: this build can't look it up
+static hls_find find_stream = tw_find_stream;                                   // where a channel's stream is. NULL: none
 static int plain_http, want_video = 1, want_ads;               // want_ads: let them play
 static vid *V; static char v_of[TW_CHANNEL]; static int v_shown, v_state, audio_h, volume = 60; static double pace_t, note_until; static long pace_n;
 static uint8_t v_frame[BC7_BYTES];

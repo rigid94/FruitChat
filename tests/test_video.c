@@ -3,6 +3,7 @@
 #include "bc7.h"
 #include "check.h"
 #include "broadcast.h"
+#include "stream.h"
 #include "vid.h"
 static char logged[4000];
 static void lg(const char *f, ...) { va_list a; va_start(a, f); size_t n = strlen(logged); if (n < 3800) vsnprintf(logged + n, sizeof logged - n, f, a); va_end(a); }
@@ -43,10 +44,18 @@ int main(void) {
     usleep(200000); zero(); bc_t0 = bc_now(); o.keep_ads = 1; x = vid_open("somebody", &o); watch(x, 8000); CHECK(reds > 3 && bc_ad_fetched == 4 && vid_skipped(x) == 0 && !seen_ad); vid_close(x); o.keep_ads = 0;
     // an ad first (what a new viewer gets): wait for the stream, then play
     usleep(200000); zero(); bc_ad_from = 0; bc_ad_n = 8; bc_t0 = bc_now(); x = vid_open("somebody", &o); watch(x, 7000); CHECK(seen_ad && plays_after && reds == 0 && bc_ad_fetched == 0 && pics > 100);
+    vid_close(x);
+    // ---- the look-up
+    { static char u[8192], us[60], s[8]; tw_stream_hosts = (tw_stream_at){"127.0.0.1", bc_port, 0, us}; snprintf(us, sizeof us, "http://127.0.0.1:%d", bc_port);
+      CHECK(!tw_find_stream(NULL, "SomeBody", u, sizeof u) && strstr(u, "/api/channel/hls/somebody.m3u8?") && strstr(u, "&sig=0f1e2d&token=%7B%22channel%22%3A%22somebody%22%2C%22x%22%3A%22a%26b%20c%22%7D"));
+      CHECK(strstr(ft_body, "channelName:\\\"somebody\\\"")); CHECK(tw_find_stream(NULL, "somebody", u, 100) == -1 && tw_find_stream(NULL, "a\"){x", u, sizeof u) == 1);
+      bc_api = 1; CHECK(tw_find_stream(NULL, "somebody", u, sizeof u) == 1); bc_api = 2; CHECK(tw_find_stream(NULL, "somebody", u, sizeof u) == -1); bc_api = 3; CHECK(tw_find_stream(NULL, "somebody", u, sizeof u) == -1); bc_api = 0;
+      CHECK(tw_json_string("{\"a\":\"12345678\"}", "a", s, 8) == -1 && tw_json_string("{\"a\":\"12\\", "a", s, 8) == -1 && tw_json_string("{\"a\":\"1\\u00", "a", s, 8) == -1 && tw_json_string("{\"a\":3}", "a", s, 8) == -1 && !tw_json_string("{\"a\": \"1\\/2\"}", "a", s, 8) && !strcmp(s, "1/2"));
+      o.find = tw_find_stream; zero(); bc_ad_n = 0; bc_t0 = bc_now(); x = vid_open("somebody", &o); watch(x, 4000); CHECK(pics > 100 && sound > 48000 && strstr(bc_asked, "token=")); }
     // the server goes away, and comes back
     bc_gone = 1; watch(x, 6000); CHECK(vid_state(x) == VID_FAILED || vid_state(x) == VID_LOADING || vid_state(x) == VID_OFFLINE); vid_close(x); bc_gone = 0;
-    x = vid_open("offline", &o); usleep(200000); CHECK(vid_state(x) == VID_OFFLINE); vid_close(x); x = vid_open("broken", &o); usleep(200000); CHECK(vid_state(x) == VID_FAILED); vid_close(x);
+    o.find = bc_find; x = vid_open("offline", &o); usleep(200000); CHECK(vid_state(x) == VID_OFFLINE); vid_close(x); x = vid_open("broken", &o); usleep(200000); CHECK(vid_state(x) == VID_FAILED); vid_close(x);
     for (int i = 0; i < 10; i++) { x = vid_open("somebody", &o); usleep((unsigned)(i * 40000)); vid_close(x); }   // on and off, fast
-    usleep(1500000); CHECK(!strstr(logged, "http") && !strstr(logged, "somebody")); ft_stop();
+    usleep(1500000); CHECK(!strstr(logged, "http") && !strstr(logged, "somebody") && !strstr(logged, "0f1e2d")); ft_stop();
     return done();
 }

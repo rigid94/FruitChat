@@ -6,10 +6,16 @@
 #include <string.h>
 #include <time.h>
 #include "fake_twitch.h"
-static int bc_port, bc_ms = 500, bc_ad_from = 8, bc_ad_n = 4, bc_gone; static volatile int bc_ad_fetched, bc_live_fetched; static int64_t bc_t0;
+static char bc_asked[1000]; static int bc_api; static int bc_port, bc_ms = 500, bc_ad_from = 8, bc_ad_n = 4, bc_gone; static volatile int bc_ad_fetched, bc_live_fetched; static int64_t bc_t0;
 static int64_t bc_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 static char *bc_serve(const char *path, int *len) {
     if (bc_gone) return NULL;
+    if (!strcmp(path, "/gql")) {                                 // the look-up: a pass with quotes and a \\u in it, as JSON in JSON
+        const char *a = !bc_api ? "{\"data\":{\"streamPlaybackAccessToken\":{\"value\":\"{\\\"channel\\\":\\\"somebody\\\",\\\"x\\\":\\\"a\\u0026b c\\\"}\",\"signature\":\"0f1e2d\",\"__typename\":\"T\"}}}"
+            : bc_api == 1 ? "{\"data\":{\"streamPlaybackAccessToken\":null}}" : bc_api == 2 ? "{\"errors\":[{\"message\":\"failed integrity check\"}],\"data\":{\"streamPlaybackAccessToken\":null}}" : "<html>";
+        *len = (int)strlen(a); return strdup(a);
+    }
+    if (!strncmp(path, "/api/channel/hls/somebody.m3u8?", 31)) { snprintf(bc_asked, sizeof bc_asked, "%s", path); path = "/master.m3u8"; }
     if (!strncmp(path, "/master.m3u8", 12)) {
         char *b = malloc(2000); *len = sprintf(b, "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080,CODECS=\"avc1.640028,mp4a.40.2\",VIDEO=\"chunked\"\nhttp://127.0.0.1:%d/no.m3u8\n"
             "#EXT-X-STREAM-INF:BANDWIDTH=630000,RESOLUTION=640x360,CODECS=\"avc1.4D401F,mp4a.40.2\",VIDEO=\"360p30\"\nhttp://127.0.0.1:%d/360.m3u8\n"

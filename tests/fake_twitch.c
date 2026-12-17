@@ -9,7 +9,7 @@
 #include <unistd.h>
 #include "fake_emote.h"
 #include "fake_twitch.h"
-volatile fake_twitch FT; char *(*ft_http)(const char *path, int *len);
+volatile fake_twitch FT; char *(*ft_http)(const char *path, int *len); char ft_body[2000];
 static int lfd = -1, chat = -1; static pthread_t th; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 
 static uint32_t crc(const uint8_t *p, size_t n) { uint32_t c = ~0u; while (n--) { c ^= *p++; for (int i = 0; i < 8; i++) c = c >> 1 ^ (c & 1 ? 0xEDB88320u : 0); } return ~c; }
@@ -31,13 +31,15 @@ static int line(int fd, char *l, size_t cap) {
     return 0;
 }
 static void *client(void *arg) {
-    int fd = (int)(intptr_t)arg; char l[2048], path[1024]; int first = 1, http = 0;
+    int fd = (int)(intptr_t)arg; char l[2048], path[1024]; int first = 1, http = 0, blen = 0;
     while (line(fd, l, sizeof l)) {
-        if (first && !strncmp(l, "GET ", 4)) http = 1;
+        if (first && (!strncmp(l, "GET ", 4) || !strncmp(l, "POST ", 5))) http = 1;
         first = 0;
         if (http) {
-            if (sscanf(l, "GET %1000s", path) == 1) continue;
+            if (sscanf(l, "GET %1000s", path) == 1 || sscanf(l, "POST %1000s", path) == 1) { blen = 0; continue; }
+            sscanf(l, "Content-Length: %d", &blen);
             if (l[0]) continue;
+            if (blen > 0 && blen < (int)sizeof ft_body) { recv(fd, ft_body, (size_t)blen, MSG_WAITALL); ft_body[blen] = 0; }
             if (ft_http) {
                 int len = 0; char *b = ft_http(path, &len), hh[120];
                 if (b) { out(fd, hh, (size_t)snprintf(hh, sizeof hh, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n", len)); out(fd, b, (size_t)len); free(b); continue; }

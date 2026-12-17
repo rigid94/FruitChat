@@ -8,7 +8,7 @@
 # On Windows: sh wsl-build.sh <targets> in WSL. Needs FruitBasket's source for its SDK (see FRUITBASKET below).
 APP := fruitchat
 NET_SRCS := net/conn.c net/http.c net/rng.c
-TW_SRCS  := twitch/irc.c twitch/conn_tw.c twitch/emotes.c
+TW_SRCS  := twitch/irc.c twitch/conn_tw.c twitch/emotes.c twitch/stream.c
 DRAW_SRCS := chat.c draw/text.c draw/page.c draw/emoji.c draw/bc7.c
 VID_SRCS := video/hls.c video/vid.c video/player.c video/ffstub.c
 APP_SRCS := $(NET_SRCS) $(TW_SRCS) $(DRAW_SRCS) $(VID_SRCS)
@@ -74,7 +74,12 @@ FF_PC := build/ffmpeg/pc
 MEDIA := build/testmedia/live0.ts
 $(MEDIA): tools/testmedia.sh
 	sh tools/testmedia.sh
-$(HB)/test_video: tests/test_video.c tests/fake_twitch.c $(VID_SRCS) $(NET_SRCS) draw/bc7.c $(HB)/libbearssl.a
+# the real Twitch's video, signed out, read only: LIVE="somechannel 60"
+$(HB)/live_video: tests/live_video.c $(VID_SRCS) twitch/irc.c twitch/stream.c $(NET_SRCS) draw/bc7.c $(HDRS) $(HB)/libbearssl.a
+	$(HOSTCC) $(HOST_CFLAGS) -o $@ $(filter %.c,$^) $(HB)/libbearssl.a -L$(FF_PC)/lib $(FF_LIBS) -lpthread -lm
+live-video: $(HB)/live_video
+	$(HB)/live_video $(LIVE)
+$(HB)/test_video: tests/test_video.c tests/fake_twitch.c twitch/irc.c twitch/stream.c $(VID_SRCS) $(NET_SRCS) draw/bc7.c $(HB)/libbearssl.a
 pc-test: $(MEDIA)
 $(HB)/test_irc: tests/test_irc.c twitch/irc.c
 $(HB)/test_conn: tests/test_conn.c tests/fake_twitch.c $(TW_SRCS) $(NET_SRCS) $(HB)/libbearssl.a
@@ -93,7 +98,7 @@ ui-test: $(MEDIA) $(HB)/app_test
 	python3 tools/shots.py $(B)/shots
 ta:
 	sh tools/mkta.sh
-.PHONY: pc-test ui-test live ta
+.PHONY: pc-test ui-test live live-video ta
 # the pages the game draws itself, as FruitBasket's preview sees them: build/preview
 shots-native:
 	sh tools/preview.sh

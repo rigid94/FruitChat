@@ -5,7 +5,7 @@ A Twitch channel's chat on the GTA VI phone, for a jailbroken PS5 with [FruitBas
 ## What it does
 
 - Shows names in their own colors, emotes as still pictures, emoji, and small badges for the broadcaster, moderators, VIPs, subscribers and verified channels.
-- Has a place for the channel's live video above the chat, with sound on the TV. Triangle switches it on and off, Left and Right set its volume. Pieces of the stream marked as ads are never downloaded: the video waits with a note while the chat goes on. **Finding a channel's stream at Twitch is not written yet (`find_stream` in `app.c`), so this version plays no video.** The player and the ad filter are tested with a made-up broadcast only.
+- Has a place for the channel's live video above the chat, with sound on the TV. Triangle switches it on and off, Left and Right set its volume. Pieces of the stream marked as ads are never downloaded: the video waits with a note while the chat goes on. The stream is found the way Twitch's own web player finds it, signed out (`twitch/stream.c`). Twitch doesn't document that and it may stop working any day. Leaving out the ads likely goes against Twitch's terms; Settings has a switch for it.
 - Keeps the last 300 messages. Up and Down scroll and pause, Cross goes back to live, Circle goes back to the channel list.
 - Stays connected with the phone put away. Toasts show only while the chat is not on screen.
 - Lists the last 20 alerts of the open channel.

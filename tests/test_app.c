@@ -52,7 +52,7 @@ static void talk(int n) {
 }
 int main(int c, char **v) {
     dir = c > 1 ? v[1] : NULL; tw_time.retry_ms = 100;
-    irc_host = emote_host = "127.0.0.1"; irc_port = emote_port = ft_start(); use_tls = 0;
+    irc_host = emote_host = "127.0.0.1"; irc_port = emote_port = ft_start(); use_tls = 0; find_stream = NULL;
     desktop_caps(~0u); desktop_start(); desktop_phone(1, 1, 1); S = desktop_screen(); desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(300); CHECK(want_video && !want_ads); want_video = 0;   // (the chat alone first)
     // ---- nothing open
     CHECK(text(0, "Open a channel to read its chat.") && S->ints[0] == 0 && S->ints[1] == 0 && text(9, "None") && FT.conns == 0);

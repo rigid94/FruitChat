@@ -14,3 +14,4 @@ void ft_say(const char *user, const char *tags, const char *text);   // a messag
 void ft_drop(void);                            // closes the connection
 void ft_stop(void);
 extern char *(*ft_http)(const char *path, int *len);   // set it: what else is served (malloc's memory, NULL: not that one)
+extern char ft_body[2000];                     // the last POST's
