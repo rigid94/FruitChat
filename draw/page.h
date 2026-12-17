@@ -1,4 +1,4 @@
-// page.h - the Chat page as a picture: the channel's name on top, the messages, a strip at the bottom.
+// page.h - the Chat page as a picture: the channel's name on top, room for the live video, the messages, a strip at the bottom.
 #pragma once
 #include <stdint.h>
 #include "chat.h"
