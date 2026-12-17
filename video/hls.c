@@ -143,11 +143,11 @@ static int follow(hls *h) {
     static const int BEHIND = 3;                     // pieces from the end to start at
     char *url = malloc(8192); if (!url) return -1;
     int e = h->o.find(h->o.ctx, h->channel, url, 8192); http_resp r; hls_variant v;
-    if (e) { free(url); return e > 0 ? 1 : -1; }
+    if (e) { free(url); h->o.log("video: %s", e > 0 ? "no such channel" : "no answer to the look-up"); return e > 0 ? 1 : -1; }
     e = get(h, 0, url, strlen(url), &r, 256 * 1024); free(url);
     if (e != NET_OK) { h->o.log("video: no playlist (%s)", net_strerror(e)); return -1; }
     int st = r.status; e = st == 200 ? hls_pick(r.body, h->o.max_h, &v) : -1; http_resp_free(&r);
-    if (st == 404) return 1;
+    if (st == 404) { h->o.log("video: off air"); return 1; }
     if (e) { h->o.log("video: nothing playable (%d)", st); return -1; }
     h->o.log("video: %dp, %d kbit/s", v.height, v.kbit);
     hls_list *l = malloc(sizeof *l); if (!l) return -1;
@@ -173,6 +173,7 @@ static int follow(hls *h) {
                 if (!in_ad) { in_ad = 1; gap(h); h->o.log("video: an ad, left out"); }
                 pthread_mutex_lock(&h->mu); h->skipped++; h->state = HLS_AD; pthread_mutex_unlock(&h->mu); continue;
             }
+            if (in_ad) h->o.log("video: the stream again, after %d ad pieces in all", h->skipped);
             in_ad = 0; if (p->gap) gap(h);
             http_resp s; e = NET_EIO;
             for (int k = 0; k < 2 && !quit(h); k++) { e = get(h, 1, p->url, (size_t)p->url_n, &s, 8 * 1024 * 1024); if (e == NET_OK) break; nap(h, 200); }

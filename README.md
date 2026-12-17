@@ -1,6 +1,6 @@
 # FruitChat
 
-A Twitch channel's chat on the GTA VI phone, for a jailbroken PS5 with [FruitBasket](https://github.com/hadobedo/FruitBasket) 0.2.9 or later. Type a channel, read its chat, and get a toast in the game when somebody subscribes, cheers, raids or says your name. Version 0.3. It is not made by Twitch.
+A Twitch channel's chat on the GTA VI phone, for a jailbroken PS5 with [FruitBasket](https://github.com/hadobedo/FruitBasket) 0.2.9 or later. Type a channel, read its chat, and get a toast in the game when somebody subscribes, cheers, raids or says your name. Version 0.4. It is not made by Twitch.
 
 ## What it does
 

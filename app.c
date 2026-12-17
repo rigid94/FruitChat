@@ -225,27 +225,48 @@ static void read_chat(const char *ch) { back = page == P_TRENDING ? P_TRENDING :
 // ---- the most viewed streams: asked for on a thread when their page opens, unless they are fresh. Never while the list
 // is on screen: rows that move under the selector open the wrong channel
 enum { TRENDS = 20, TREND_FRESH_S = 60 };
-static tw_live trend[TRENDS]; static int n_trend, trend_busy, trend_bad; static long trend_at;   // (mu)
+static tw_live trend[TRENDS]; static int n_trend, trend_busy, trend_bad, trend_gen; static long trend_at;   // (mu)
+static int trend_row;                                          // the one picked last
 static void *trend_thread(void *x) {
     static tw_live got[TRENDS]; int n = tw_trending(got, TRENDS); (void)x;
     phone_log("trending: %d", n);
-    pthread_mutex_lock(&mu); trend_busy = 0; trend_bad = n <= 0; n_trend = n > 0 ? n : 0; if (n > 0) { memcpy(trend, got, sizeof trend); trend_at = secs(); } pthread_mutex_unlock(&mu);
+    pthread_mutex_lock(&mu); trend_busy = 0; trend_gen++; trend_bad = n <= 0; n_trend = n > 0 ? n : 0; if (n > 0) { memcpy(trend, got, sizeof trend); trend_at = secs(); } pthread_mutex_unlock(&mu);
     return NULL;
 }
 static void trend_load(void) {
-    pthread_mutex_lock(&mu); int go = !trend_busy && (!n_trend || secs() - trend_at >= TREND_FRESH_S); if (go) { trend_busy = 1; trend_bad = 0; n_trend = 0; } pthread_mutex_unlock(&mu);
+    pthread_mutex_lock(&mu); int go = !trend_busy && (!n_trend || secs() - trend_at >= TREND_FRESH_S); if (go) { trend_busy = 1; trend_bad = 0; n_trend = 0; trend_row = 0; } pthread_mutex_unlock(&mu);
     if (!go) return;
     pthread_t t; if (!pthread_create(&t, NULL, trend_thread, NULL)) pthread_detach(t);
-    else { pthread_mutex_lock(&mu); trend_busy = 0; trend_bad = 1; pthread_mutex_unlock(&mu); }
+    else { pthread_mutex_lock(&mu); trend_busy = 0; trend_bad = 1; trend_gen++; pthread_mutex_unlock(&mu); }
 }
 static void watching_text(char *o, size_t n, int v) { if (v >= 100000) snprintf(o, n, "%dK watching", v / 1000); else if (v >= 1000) snprintf(o, n, "%d.%dK watching", v / 1000, v / 100 % 10); else snprintf(o, n, "%d watching", v); }
 
 // ---- the other pages
 static void ago(char *o, size_t n, long s) { if (s < 60) snprintf(o, n, "Just now"); else if (s < 3600) snprintf(o, n, "%ld min ago", s / 60); else snprintf(o, n, "%ld h ago", s / 3600); }
+// The rows of a list page. Put there before the page opens, and never none of them while something is on its way: a page
+// that opens with no row has nothing for the selector to land on, and the D-pad seems dead at first.
+static void list_show(int p) {
+    if (p == P_ALERTS) {
+        static chat_alert al[CHAT_ALERTS]; static const char *const KIND[] = {"", "Sub", "Bits", "Raid", "Mention"};
+        pthread_mutex_lock(&mu); int na = C.nalerts; memcpy(al, C.alerts, sizeof al); pthread_mutex_unlock(&mu);
+        for (int i = 0; i < na; i++) { char w[40], l[160], t[200]; ago(w, sizeof w, secs() - al[i].at); plain(l, sizeof l, al[i].text); snprintf(t, sizeof t, "%s, %s", KIND[al[i].kind], w); phone_list_row(0, i, 0, l, t); }
+        phone_list_count(0, na);
+        static int had; if (na && !had) phone_list_focus(0, 0);   // (the first one came while the page was empty)
+        had = na;
+        return;
+    }
+    static tw_live tr[TRENDS]; static int gen; pthread_mutex_lock(&mu); int n = n_trend, bad = trend_bad, g0 = trend_gen; memcpy(tr, trend, sizeof tr); pthread_mutex_unlock(&mu);
+    if (p == page) phone_text(0, bad ? "Twitch did not send the list." : n ? "The most viewed streams when you opened this page." : "Asking Twitch for the most viewed streams.");
+    for (int i = 0; i < n; i++) { char w[40], l[120], g[100], t[200]; snprintf(l, sizeof l, "%d. %s", i + 1, tr[i].name); watching_text(w, sizeof w, tr[i].viewers); plain(g, sizeof g, tr[i].game); snprintf(t, sizeof t, g[0] ? "%s, %s" : "%s", w, g); phone_list_row(0, i, 0, l, t); }
+    if (!n) phone_list_row(0, 0, 0, bad ? "Try Again" : "Loading...", bad ? "Press Cross to ask once more" : " ");
+    phone_list_count(0, n ? n : 1);
+    if (g0 != gen) { gen = g0; phone_list_focus(0, trend_row); }
+}
+static void list_page(int p) { if (p == P_TRENDING) trend_load(); list_show(p); phone_list_focus(0, p == P_TRENDING ? trend_row : 0); phone_page(p); }
 static void show(double now) {
-    char b[300]; static chat_alert al[CHAT_ALERTS]; static const char *const SZ[] = {"Small", "Medium", "Large"}, *const KIND[] = {"", "Sub", "Bits", "Raid", "Mention"};
+    char b[300]; static const char *const SZ[] = {"Small", "Medium", "Large"};
     pthread_mutex_lock(&mu);
-    int s = st, na = C.nalerts, j = joined; joined = 0; char ch[TW_CHANNEL]; memcpy(ch, channel, sizeof ch); if (page == P_ALERTS) memcpy(al, C.alerts, sizeof al);
+    int s = st, na = C.nalerts, j = joined; joined = 0; char ch[TW_CHANNEL]; memcpy(ch, channel, sizeof ch);
     pthread_mutex_unlock(&mu);
     if (j && ch[0]) seen_add(ch);
     if (page == P_CHANNELS) {
@@ -264,15 +285,7 @@ static void show(double now) {
         phone_text(1, want[CH_SUB] ? "On" : "Off"); phone_text(4, want[CH_RAID] ? "On" : "Off"); phone_text(5, want[CH_MENTION] ? "On" : "Off");
         if (least) snprintf(b, sizeof b, "%d or More", LEAST[least]); else snprintf(b, sizeof b, "Off");
         phone_text(2, b); phone_text(6, want_video ? "On" : "Off"); phone_text(9, want_ads ? "Off" : "On"); phone_text(7, me[0] ? me : "Not set"); phone_text(8, SZ[size]);
-    } else if (page == P_ALERTS) {
-        for (int i = 0; i < na; i++) { char w[40], l[160], t[200]; ago(w, sizeof w, secs() - al[i].at); plain(l, sizeof l, al[i].text); snprintf(t, sizeof t, "%s, %s", KIND[al[i].kind], w); phone_list_row(0, i, 0, l, t); }
-        phone_list_count(0, na);
-    } else if (page == P_TRENDING) {
-        static tw_live tr[TRENDS]; pthread_mutex_lock(&mu); int n = n_trend, busy = trend_busy, bad = trend_bad; memcpy(tr, trend, sizeof tr); pthread_mutex_unlock(&mu);
-        phone_text(0, busy ? "Loading the most viewed streams..." : bad ? "Twitch did not send the list. Go back and open it again." : "The most viewed streams when you opened this page.");
-        for (int i = 0; i < n; i++) { char w[40], l[120], g[100], t[200]; snprintf(l, sizeof l, "%d. %s", i + 1, tr[i].name); watching_text(w, sizeof w, tr[i].viewers); plain(g, sizeof g, tr[i].game); snprintf(t, sizeof t, g[0] ? "%s, %s" : "%s", w, g); phone_list_row(0, i, 0, l, t); }
-        phone_list_count(0, n);
-    }
+    } else if (page == P_ALERTS || page == P_TRENDING) list_show(page);
 }
 
 static int pref(const char *k, int or, int max) { int v = phone_pref_int(k, or); return v < 0 || v > max ? or : v; }
@@ -310,12 +323,16 @@ void app_tick(double now) {
 
 void app_event(int ev) {
     int left = PHONE_EV_IS_LEFT(ev); if (left) ev &= ~PHONE_EV_LEFT;
-    if (ev >= PHONE_EV_PAGE(0) && ev < PHONE_EV_PAGE(PAGES)) { page = ev - PHONE_EV_PAGE(0); armed = 0; if (page == P_TRENDING) trend_load(); }
+    if (ev >= PHONE_EV_PAGE(0) && ev < PHONE_EV_PAGE(PAGES)) { page = ev - PHONE_EV_PAGE(0); armed = 0; 
+        if (page == P_TRENDING) { if (!n_trend) trend_load(); list_show(page); phone_list_focus(0, trend_row); }   // (back from a chat: as it was)
+        else if (page == P_ALERTS) phone_list_focus(0, 0);
+    }
     else if (PHONE_EV_IS_ROW(ev)) {
         char c[TW_CHANNEL] = ""; int i = PHONE_EV_ROW_OF(ev); pthread_mutex_lock(&mu); if (page == P_TRENDING && i < n_trend) memcpy(c, trend[i].login, sizeof c); pthread_mutex_unlock(&mu);
-        if (c[0]) read_chat(c);
+        if (c[0]) { trend_row = i; read_chat(c); }
+        else if (page == P_TRENDING && !n_trend) trend_load();   // (Try Again)
     }
-    else if (ev == EV_CHAT_TRENDING) phone_page(P_TRENDING);
+    else if (ev == EV_CHAT_TRENDING) list_page(P_TRENDING);
     else if (ev == EV_CHAT_OPEN) { input = KB_CHANNEL; if (phone_text_input("Twitch channel", "", 60)) say("The keyboard did not open."); }
     else if (ev == EV_CHAT_NAME) { input = KB_NAME; if (phone_text_input("Your Twitch name", me, 60)) say("The keyboard did not open."); }
     else if (ev == PHONE_EV_TEXT) {
@@ -329,7 +346,7 @@ void app_event(int ev) {
     else if (ev == EV_CHAT_SHOW) { if (channel[0]) { back = P_CHANNELS; phone_page(P_CHAT); } }
     else if (ev == EV_CHAT_OFF) open_channel("");
     else if (ev >= EV_CHAT_RECENT0 && ev < EV_CHAT_RECENT0 + SEEN) { int i = ev - EV_CHAT_RECENT0; if (i < n_seen) { char c[TW_CHANNEL]; memcpy(c, seen[i], sizeof c); read_chat(c); } }
-    else if (ev == EV_CHAT_ALERTS) phone_page(P_ALERTS);
+    else if (ev == EV_CHAT_ALERTS) list_page(P_ALERTS);
     else if (ev == EV_CHAT_SETTINGS) phone_page(P_SETTINGS);
     else if (ev == EV_CHAT_T_SUBS) turn(&want[CH_SUB], "subs", 2, left);
     else if (ev == EV_CHAT_T_BITS) turn(&least, "bits_from", LEASTS, left);
