@@ -51,6 +51,10 @@ int main(void) {
       CHECK(strstr(ft_body, "channelName:\\\"somebody\\\"")); CHECK(tw_find_stream(NULL, "somebody", u, 100) == -1 && tw_find_stream(NULL, "a\"){x", u, sizeof u) == 1);
       bc_api = 1; CHECK(tw_find_stream(NULL, "somebody", u, sizeof u) == 1); bc_api = 2; CHECK(tw_find_stream(NULL, "somebody", u, sizeof u) == -1); bc_api = 3; CHECK(tw_find_stream(NULL, "somebody", u, sizeof u) == -1); bc_api = 0;
       CHECK(tw_json_string("{\"a\":\"12345678\"}", "a", s, 8) == -1 && tw_json_string("{\"a\":\"12\\", "a", s, 8) == -1 && tw_json_string("{\"a\":\"1\\u00", "a", s, 8) == -1 && tw_json_string("{\"a\":3}", "a", s, 8) == -1 && !tw_json_string("{\"a\": \"1\\/2\"}", "a", s, 8) && !strcmp(s, "1/2"));
+      { tw_live t[20]; CHECK(tw_trending(t, 20) == 3 && !strcmp(t[0].login, "somebody") && !strcmp(t[0].name, "SomeBody") && t[0].viewers == 184210 && !strcmp(t[0].game, "Pok\xC3\xA9mon \"Night\"") && !strcmp(t[1].login, "salt_marsh") && !strcmp(t[2].name, "quiet_cove") && !t[2].game[0]);
+        CHECK(strstr(ft_body, "first:20")); CHECK(tw_trending(t, 1) == 1); bc_api = 3; CHECK(tw_trending(t, 20) == -1); bc_api = 0; CHECK(tw_trending_parse("{\"data\":{\"streams\":null}}", t, 20) == -1 && tw_trending_parse("{\"streams\":{\"edges\":[]}}", t, 20) == 0);
+        static char b[700]; static const char *const P[] = {"\"node\":{", "\"game\":", "\"login\":\"", "\"displayName\":\"", "\"viewersCount\":", "\\u", "\\", "\"", "{", "9", "ab", "null"}; srand(7);
+        for (int k = 0; k < 20000; k++) { strcpy(b, "\"streams\":{"); for (int i = rand() % 40; i > 0; i--) strcat(b, P[rand() % 12]); tw_trending_parse(b, t, 20); } }
       o.find = tw_find_stream; zero(); bc_ad_n = 0; bc_t0 = bc_now(); x = vid_open("somebody", &o); watch(x, 4000); CHECK(pics > 100 && sound > 48000 && strstr(bc_asked, "token=")); }
     // the server goes away, and comes back
     bc_gone = 1; watch(x, 6000); CHECK(vid_state(x) == VID_FAILED || vid_state(x) == VID_LOADING || vid_state(x) == VID_OFFLINE); vid_close(x); bc_gone = 0;

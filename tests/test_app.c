@@ -52,7 +52,7 @@ static void talk(int n) {
 }
 int main(int c, char **v) {
     dir = c > 1 ? v[1] : NULL; tw_time.retry_ms = 100;
-    irc_host = emote_host = "127.0.0.1"; irc_port = emote_port = ft_start(); use_tls = 0; find_stream = NULL;
+    irc_host = emote_host = "127.0.0.1"; irc_port = emote_port = ft_start(); use_tls = 0; find_stream = NULL; static char us[60]; snprintf(us, sizeof us, "http://127.0.0.1:%d", irc_port); tw_stream_hosts = (tw_stream_at){"127.0.0.1", irc_port, 0, us};
     desktop_caps(~0u); desktop_start(); desktop_phone(1, 1, 1); S = desktop_screen(); desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(300); CHECK(want_video && !want_ads); want_video = 0;   // (the chat alone first)
     // ---- nothing open
     CHECK(text(0, "Open a channel to read its chat.") && S->ints[0] == 0 && S->ints[1] == 0 && text(9, "None") && FT.conns == 0);
@@ -108,7 +108,13 @@ int main(int c, char **v) {
     CHECK(v_state == VID_AD && S->ints[2] == 0); run(300); shoot("video_ad"); for (int i = 0; i < 1600 && v_state != VID_PLAYING; i++) run(20);
     CHECK(v_state == VID_PLAYING && S->ints[2] == 1 && bc_ad_fetched == 0);
     press(PHONE_PAD_CIRCLE); run(60); CHECK(!V && S->ints[2] == 0); go(EV_CHAT_SHOW); CHECK(V != NULL); press(PHONE_PAD_TRIANGLE); CHECK(!V && !want_video && S->ints[2] == 0); run(300); shoot("video_off"); press(PHONE_PAD_CIRCLE);
-    go(EV_CHAT_OFF); UNTIL(st == TWS_OFF && !FT.channel[0]); run(100); CHECK(S->ints[1] == 0 && text(0, "Open a channel to read its chat.") && S->ints[0] == 2);
+    // ---- trending: the list, a pick, Circle back to it, fresh ones aren't asked for again, no answer
+    bc_gone = 1; page = P_CHANNELS; go(EV_CHAT_TRENDING); UNTIL(!trend_busy); run(200); CHECK(page == P_TRENDING && S->row_count == 0 && !strncmp(S->texts[0], "Twitch did not", 14)); bc_gone = 0;
+    desktop_event(PHONE_EV_PAGE(P_CHANNELS)); go(EV_CHAT_TRENDING); UNTIL(S->row_count == 3); CHECK(!strcmp(S->rows[0].title, "1. SomeBody") && !strncmp(S->rows[0].subtitle, "184K watching, Pok", 18) && !strcmp(S->rows[1].subtitle, "42.1K watching, Just Talking") && !strcmp(S->rows[2].subtitle, "950 watching"));
+    desktop_event(PHONE_EV_ROW(9)); CHECK(t_page < 0); ft_body[0] = 0; go(PHONE_EV_ROW(1)); CHECK(on_chat); UNTIL(st == TWS_ON && !strcmp((char *)FT.channel, "salt_marsh"));
+    press(PHONE_PAD_CIRCLE); run(200); CHECK(page == P_TRENDING && S->row_count == 3 && !strstr(ft_body, "{streams(")); desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(200); CHECK(text(1, "salt_marsh"));
+    go(EV_CHAT_SHOW); press(PHONE_PAD_CIRCLE); CHECK(page == P_CHANNELS); desktop_event(PHONE_EV_PAGE(P_ALERTS)); run(200); CHECK(S->row_count == 0); desktop_event(PHONE_EV_PAGE(P_CHANNELS)); run(100);
+    go(EV_CHAT_OFF); UNTIL(st == TWS_OFF && !FT.channel[0]); run(100); CHECK(S->ints[1] == 0 && text(0, "Open a channel to read its chat.") && S->ints[0] == 3);
     CHECK(!FT.bad); desktop_stop(); ft_stop();
     return done();
 }

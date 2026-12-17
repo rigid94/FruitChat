@@ -10,6 +10,12 @@ static char bc_asked[1000]; static int bc_api; static int bc_port, bc_ms = 500, 
 static int64_t bc_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 static char *bc_serve(const char *path, int *len) {
     if (bc_gone) return NULL;
+    if (!strcmp(path, "/gql") && strstr(ft_body, "{streams(")) {   // the most viewed, not in order
+        const char *a = bc_api ? "<html>" : "{\"data\":{\"streams\":{\"edges\":[{\"node\":{\"viewersCount\":950,\"broadcaster\":{\"login\":\"quiet_cove\",\"displayName\":\"\xE9\x9D\x99\"},\"game\":null}},"
+            "{\"node\":{\"viewersCount\":184210,\"broadcaster\":{\"login\":\"somebody\",\"displayName\":\"SomeBody\"},\"game\":{\"displayName\":\"Pok\\u00e9mon \\\"Night\\\"\"}}},"
+            "{\"node\":{\"viewersCount\":9,\"broadcaster\":null,\"game\":null}},{\"node\":{\"viewersCount\":42150,\"broadcaster\":{\"login\":\"salt_marsh\",\"displayName\":\"Salt_Marsh\"},\"game\":{\"displayName\":\"Just Talking\"}}}]}}}";
+        *len = (int)strlen(a); return strdup(a);
+    }
     if (!strcmp(path, "/gql")) {                                 // the look-up: a pass with quotes and a \\u in it, as JSON in JSON
         const char *a = !bc_api ? "{\"data\":{\"streamPlaybackAccessToken\":{\"value\":\"{\\\"channel\\\":\\\"somebody\\\",\\\"x\\\":\\\"a\\u0026b c\\\"}\",\"signature\":\"0f1e2d\",\"__typename\":\"T\"}}}"
             : bc_api == 1 ? "{\"data\":{\"streamPlaybackAccessToken\":null}}" : bc_api == 2 ? "{\"errors\":[{\"message\":\"failed integrity check\"}],\"data\":{\"streamPlaybackAccessToken\":null}}" : "<html>";

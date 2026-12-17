@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FruitChat: a Twitch channel's chat on the phone, with alerts.
 Pages: 0 Channels, 1 Chat (the live page: twelve textures app.c repaints and one for the video, the controller read directly), 2 Alerts (the
-app's list, phone_list_row), 3 Settings. The texts and ints mean different things on different pages (app.c: show()):
+app's list, phone_list_row), 3 Settings, 4 Trending (the same list). The texts and ints mean different things on different pages (app.c: show()):
   Channels TEXT 0 status, 1 2 4 5 6 7 the channels opened lately, 8 the open channel, 9 how many alerts;
            INT 0 how many of those channels, 1 a channel is open
   Chat     INT 2 the video has a picture
@@ -15,7 +15,7 @@ from phonekit.look import pt
 from phonekit.ui import *
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-app = App(name='FruitChat', slug='fruitchat', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=os.path.join(HERE, 'icon.png'), version='0.2', author='rigid94',
+app = App(name='FruitChat', slug='fruitchat', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=os.path.join(HERE, 'icon.png'), version='0.3', author='rigid94',
           description='Watch Twitch and read its chat on the phone, with alerts for subs, bits, raids and mentions', header=False, keep_circle=(1,), **look.app_args())
 
 def title(text_):
@@ -39,6 +39,7 @@ def recent(i):
 def channels():
     top = look.group('Open', [
         look.cell('ROW_Open', 'Open a Channel', text_color=look.LINK, ev='CHAT_OPEN'),
+        look.cell('ROW_Trending', 'Trending', ev='CHAT_TRENDING'),
         look.cell('ROW_Back', 'Back to the Chat', value_binding=bind_text(TEXT(8)), ev='CHAT_SHOW', enabled=INT(1)),
         look.cell('ROW_Off', 'Disconnect', ev='CHAT_OFF', enabled=INT(1), sep=False)])
     lately = look.group('Recent', [recent(i) for i in range(len(RECENT))])
@@ -67,7 +68,7 @@ def alerts():
     def row(r):
         return [label('TXT_Alert', ' ', 'WIDGET_SUBHEADER_TEXT', LP(m=(28, 16, 28, 0)), color=look.INK, size=36, binding=bind_text(r.title), wrap=True),
                 label('TXT_Ago', ' ', 'WIDGET_SUBHEADER_TEXT', LP(va='VALIGN_BOTTOM', m=(28, 0, 28, 14)), color=look.GRAY, size=28, binding=bind_text(r.subtitle), ellipsis=True)]
-    rows = list_view('LIST_Alerts', rows=20, focus_events=False, row_h=160, bg=look.CELL, focus_bg=look.HILITE, sub_color=look.GRAY, row=row,
+    rows = list_view('LIST_Rows', rows=20, focus_events=False, row_h=160, bg=look.CELL, focus_bg=look.HILITE, sub_color=look.GRAY, row=row,
                      empty='No alerts yet. Subs, bits, raids and mentions show up here.')
     return stack('STACK_Alerts', [title('Alerts'), note('TXT_AlertsNote', 'The last 20 from the open channel.'), rows], LP(), padding=0)
 
@@ -86,7 +87,15 @@ def settings():
         look.cell('ROW_Size', 'Text Size', value_binding=bind_text(TEXT(8)), ev='CHAT_SIZE', adjust=True, sep=False)])
     return stack('STACK_Settings', [title('Settings'), status(), look.section('SEC_Video', 'Video'), video, look.section('SEC_Toasts', 'Toasts in the game'), toasts, look.section('SEC_You', 'Chat'), you,
         note('TXT_NameNote', 'Your name is only used to spot mentions. It stays on this console.'),
-        note('TXT_About', 'FruitChat 0.2 reads public chats without a Twitch account, so it cannot send messages or see follows. It is not made by Twitch.')], LP(), padding=0)
+        note('TXT_About', 'FruitChat 0.3 reads public chats without a Twitch account, so it cannot send messages or see follows. It is not made by Twitch.')], LP(), padding=0)
+
+@app.page(4)
+def trending():
+    def row(r):
+        return [label('TXT_Name', ' ', 'WIDGET_SUBHEADER_TEXT', LP(m=(28, 16, 28, 0)), color=look.INK, size=38, binding=bind_text(r.title), ellipsis=True),
+                label('TXT_What', ' ', 'WIDGET_SUBHEADER_TEXT', LP(va='VALIGN_BOTTOM', m=(28, 0, 28, 14)), color=look.GRAY, size=28, binding=bind_text(r.subtitle), ellipsis=True)]
+    rows = list_view('LIST_Rows', rows=20, focus_events=False, row_h=118, bg=look.CELL, focus_bg=look.HILITE, sub_color=look.GRAY, row=row)   # (one list per app: page 2's rows)
+    return stack('STACK_Trending', [title('Trending'), status(), rows], LP(), padding=0)
 
 # Sample values for the PC preview (sdk/tools/render.py --state channels|settings, with --int PhoneNav._widgetHeaderText=<page>)
 PREVIEW_STATES = {

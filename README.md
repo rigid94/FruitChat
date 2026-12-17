@@ -1,11 +1,12 @@
 # FruitChat
 
-A Twitch channel's chat on the GTA VI phone, for a jailbroken PS5 with [FruitBasket](https://github.com/hadobedo/FruitBasket) 0.2.9 or later. Type a channel, read its chat, and get a toast in the game when somebody subscribes, cheers, raids or says your name. Version 0.2. It is not made by Twitch.
+A Twitch channel's chat on the GTA VI phone, for a jailbroken PS5 with [FruitBasket](https://github.com/hadobedo/FruitBasket) 0.2.9 or later. Type a channel, read its chat, and get a toast in the game when somebody subscribes, cheers, raids or says your name. Version 0.3. It is not made by Twitch.
 
 ## What it does
 
 - Shows names in their own colors, emotes as still pictures, emoji, and small badges for the broadcaster, moderators, VIPs, subscribers and verified channels.
 - Has a place for the channel's live video above the chat, with sound on the TV. Triangle switches it on and off, Left and Right set its volume. Pieces of the stream marked as ads are never downloaded: the video waits with a note while the chat goes on. The stream is found the way Twitch's own web player finds it, signed out (`twitch/stream.c`). Twitch doesn't document that and it may stop working any day. Leaving out the ads likely goes against Twitch's terms; Settings has a switch for it.
+- Trending lists the 20 streams with the most viewers; Cross opens one. It comes from the same undocumented interface as the video (`twitch/stream.c`).
 - Keeps the last 300 messages. Up and Down scroll and pause, Cross goes back to live, Circle goes back to the channel list.
 - Stays connected with the phone put away. Toasts show only while the chat is not on screen.
 - Lists the last 20 alerts of the open channel.
