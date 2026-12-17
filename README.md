@@ -1,6 +1,16 @@
 # FruitChat
 
+<img src="icon.png" width="128" alt="FruitChat icon">
+
 Twitch on the GTA VI phone: a channel's live video with its chat under it, and a toast in the game when somebody subscribes, cheers, raids or says your name. No Twitch account is needed. For a jailbroken PS5 with [FruitBasket](https://github.com/hadobedo/FruitBasket) 0.3.0 or later. It is not made by or connected to Twitch.
+
+## On the phone
+
+<img src="screenshot.jpg" alt="FruitChat on the phone in GTA VI: Tfue's live stream with the chat under it">
+
+Clip from Tfue's stream: ["FruitChat shoutout"](https://www.twitch.tv/tfue/clip/AmazonianAltruisticHareSSSsss-jOffMu5S2Gs1o0Rm)
+
+<a href="https://www.twitch.tv/tfue/clip/AmazonianAltruisticHareSSSsss-jOffMu5S2Gs1o0Rm"><img src="https://static-cdn.jtvnw.net/twitch-video-assets/twitch-vap-video-assets-prod-us-west-2/abadbd17-e01e-43f7-bcb7-029945763e3b/landscape/thumb/thumb-0000000000-1280x720.jpg" width="480" alt="Watch the clip on Twitch"></a>
 
 ## What it does
 
