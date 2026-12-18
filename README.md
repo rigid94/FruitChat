@@ -34,7 +34,7 @@ Messages and emotes are kept in memory only. What a moderator removes goes from 
 
 ## Build
 
-In WSL or Linux, with the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk), FruitBasket v0.3.0's source next to this folder, and `python3-pil python3-numpy fonts-noto-color-emoji unicode-data fonts-dejavu-core nasm ffmpeg` (`ffmpeg` only makes the tests' video):
+In WSL or Linux, with the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk), FruitBasket v0.3.3's source next to this folder, and `python3-pil python3-numpy fonts-noto-color-emoji unicode-data fonts-dejavu-core nasm ffmpeg` (`ffmpeg` only makes the tests' video):
 
 ```
 sh tools/ffmpeg-libs.sh ps5 # once: the small part of FFmpeg the app needs (with PS5_PAYLOAD_SDK set); pc for the tests

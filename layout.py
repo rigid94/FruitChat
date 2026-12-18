@@ -16,7 +16,7 @@ from phonekit.ui import *
 from phonekit.game import drop, named, set_bool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-app = App(name='FruitChat', slug='fruitchat', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=os.path.join(HERE, 'icon.png'), version='0.5.1', author='rigid94',
+app = App(name='FruitChat', slug='fruitchat', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=os.path.join(HERE, 'icon.png'), version='0.5.2', author='rigid94',
           description='Watch Twitch and read its chat on the phone, with alerts for subs, bits, raids and mentions', header=False, keep_circle=(1,), **look.app_args())
 
 def title(text_):
@@ -93,7 +93,7 @@ def settings():
         look.cell('ROW_Size', 'Text Size', value_binding=bind_text(TEXT(8)), ev='CHAT_SIZE', adjust=True, sep=False)])
     return stack('STACK_Settings', [title('Settings'), status(), look.section('SEC_Video', 'Video'), video, look.section('SEC_Toasts', 'Toasts in the game'), toasts, look.section('SEC_You', 'Chat'), you,
         note('TXT_NameNote', 'Your name is only used to spot mentions. It stays on this console.'),
-        note('TXT_About', 'FruitChat 0.5.1 reads public chats without a Twitch account, so it cannot send messages or see follows. It is not made by Twitch.')], LP(), padding=0)
+        note('TXT_About', 'FruitChat 0.5.2 reads public chats without a Twitch account, so it cannot send messages or see follows. It is not made by Twitch.')], LP(), padding=0)
 
 @app.page(4)
 def trending():
