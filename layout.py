@@ -16,7 +16,7 @@ from phonekit.ui import *
 from phonekit.game import drop, named, set_bool
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-app = App(name='FruitChat', slug='fruitchat', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=os.path.join(HERE, 'icon.png'), version='0.5.2', author='rigid94',
+app = App(name='FruitChat', slug='fruitchat', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=os.path.join(HERE, 'icon.png'), version='0.5.3', author='rigid94',
           description='Watch Twitch and read its chat on the phone, with alerts for subs, bits, raids and mentions', header=False, keep_circle=(1,), **look.app_args())
 
 def title(text_):
